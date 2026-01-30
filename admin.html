@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Elias Barber - Panel Admin</title>
+    
+    <!-- Manifest para instalar como PWA -->
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <meta name="apple-mobile-web-app-title" content="Elias Admin">
+    <meta name="theme-color" content="#0a0a0a">
+    
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- React & ReactDOM CDN -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+    
+    <!-- Babel para JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore-compat.js"></script>
+    
+    <!-- Configuración personalizada de Tailwind -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'negro-mate': '#0a0a0a',
+                        'cian-electrico': '#00ffff',
+                        'cian-oscuro': '#008b8b',
+                    },
+                    fontFamily: {
+                        'urbana': ['system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+                    },
+                    boxShadow: {
+                        'cian': '0 0 20px rgba(0, 255, 255, 0.3)',
+                        'cian-intense': '0 0 40px rgba(0, 255, 255, 0.5)',
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <style>
+        /* Estilos base para el scroll y selección */
+        * {
+            scrollbar-width: thin;
+            scrollbar-color: #00ffff #0a0a0a;
+        }
+        
+        *::-webkit-scrollbar {
+            width: 8px;
+        }
+        
+        *::-webkit-scrollbar-track {
+            background: #0a0a0a;
+        }
+        
+        *::-webkit-scrollbar-thumb {
+            background: linear-gradient(to bottom, #00ffff, #008b8b);
+            border-radius: 4px;
+        }
+        
+        ::selection {
+            background: #00ffff;
+            color: #0a0a0a;
+        }
+
+        /* Estilos para pull-to-refresh */
+        .pull-indicator {
+            transition: transform 0.2s ease;
+        }
+    </style>
+</head>
+<body class="bg-negro-mate min-h-screen font-urbana">
+    <div id="root"></div>
+    
+    <script type="text/babel">
+        /**
+         * ============================================================
+         * ELIAS BARBER - PANEL DE ADMINISTRACIÓN
+         * ============================================================
+         * 
+         * Panel separado para gestión de turnos
+         * Optimizado para acceso rápido desde pantalla de inicio
+         * 
+         * @version 1.0.0
+         * ============================================================
+         */
+
+        // ============================================================
+        // CONFIGURACIÓN DE FIREBASE
+        // ============================================================
+        
+        const firebaseConfig = {
+            apiKey: "AIzaSyDrTOWXqnFE-bWYT2cnCBm9YOVbdHof1uY",
+            authDomain: "elias-barber-21079.firebaseapp.com",
+            databaseURL: "https://elias-barber-21079-default-rtdb.firebaseio.com",
+            projectId: "elias-barber-21079",
+            storageBucket: "elias-barber-21079.firebasestorage.app",
+            messagingSenderId: "157210331813",
+            appId: "1:157210331813:web:fbb186599928517735db4c",
+            measurementId: "G-TTKZCD35LN"
+        };
+
+        // Inicialización de Firebase
+        let db = null;
+        try {
+            firebase.initializeApp(firebaseConfig);
+            db = firebase.firestore();
+            console.log('Firebase inicializado correctamente');
+        } catch (error) {
+            console.warn("Firebase no inicializado:", error.message);
+        }
+
+        // Path de la colección en Firestore
+        const APPOINTMENTS_PATH = 'artifacts/1:157210331813:web:fbb186599928517735db4c/public/data/appointments';
+
+        // ============================================================
+        // HOOKS DE REACT
+        // ============================================================
+        const { useState, useEffect, useCallback, useMemo } = React;
+
+        // ============================================================
+        // CONSTANTES
+        // ============================================================
+        
+        const SERVICIOS = [
+            { id: 'local', nombre: 'Corte en Local', precio: 8000, icono: 'scissors' },
+            { id: 'domicilio', nombre: 'Corte a Domicilio', precio: 10000, icono: 'home' }
+        ];
+
+        const ADMIN_PASSWORD = 'elias2026';
+
+        const ESTADOS_TURNO = {
+            PENDIENTE: 'pendiente',
+            ACEPTADO: 'aceptado',
+            RECHAZADO: 'rechazado'
+        };
+
+        // ============================================================
+        // COMPONENTE DE ICONOS
+        // ============================================================
+
+        const Icon = ({ name, size = 24, className = '' }) => {
+            const iconRef = React.useRef(null);
+            
+            useEffect(() => {
+                if (iconRef.current && lucide[name]) {
+                    iconRef.current.innerHTML = '';
+                    const svg = lucide.createElement(lucide[name]);
+                    svg.setAttribute('width', size);
+                    svg.setAttribute('height', size);
+                    svg.setAttribute('class', className);
+                    iconRef.current.appendChild(svg);
+                }
+            }, [name, size, className]);
+            
+            return <span ref={iconRef} className={`inline-flex items-center justify-center ${className}`}></span>;
+        };
+
+        // ============================================================
+        // COMPONENTE LOGIN
+        // ============================================================
+
+        const AdminLogin = ({ onLogin }) => {
+            const [password, setPassword] = useState('');
+            const [error, setError] = useState('');
+            const [recordar, setRecordar] = useState(false);
+
+            // Verificar si hay sesión guardada
+            useEffect(() => {
+                const sesionGuardada = localStorage.getItem('elias_admin_session');
+                if (sesionGuardada === 'true') {
+                    onLogin();
+                }
+            }, []);
+
+            const handleSubmit = (e) => {
+                e.preventDefault();
+                if (password === ADMIN_PASSWORD) {
+                    if (recordar) {
+                        localStorage.setItem('elias_admin_session', 'true');
+                    }
+                    onLogin();
+                } else {
+                    setError('Contraseña incorrecta');
+                    setPassword('');
+                }
+            };
+
+            return (
+                <div className="min-h-screen bg-negro-mate flex items-center justify-center p-4">
+                    <div className="max-w-md w-full bg-gray-900 border border-gray-800 p-8">
+                        <div className="text-center mb-6">
+                            <h1 className="text-3xl font-black text-white mb-2">
+                                ELIAS <span className="text-cian-electrico">BARBER</span>
+                            </h1>
+                            <h2 className="text-xl text-gray-400">
+                                <Icon name="Lock" size={20} className="inline mr-2" />
+                                Panel Admin
+                            </h2>
+                        </div>
+                        
+                        <form onSubmit={handleSubmit}>
+                            <input 
+                                type="password"
+                                value={password}
+                                onChange={(e) => setPassword(e.target.value)}
+                                placeholder="Contraseña"
+                                autoFocus
+                                className="w-full bg-gray-800 border-2 border-gray-700 p-4 text-white mb-4
+                                           focus:outline-none focus:border-cian-electrico"
+                            />
+                            
+                            <label className="flex items-center gap-2 mb-4 text-gray-400 cursor-pointer">
+                                <input 
+                                    type="checkbox"
+                                    checked={recordar}
+                                    onChange={(e) => setRecordar(e.target.checked)}
+                                    className="w-4 h-4 accent-cian-electrico"
+                                />
+                                Mantener sesión iniciada
+                            </label>
+                            
+                            {error && (
+                                <p className="text-red-500 text-sm mb-4 flex items-center gap-2">
+                                    <Icon name="AlertCircle" size={16} />
+                                    {error}
+                                </p>
+                            )}
+                            
+                            <button 
+                                type="submit"
+                                className="w-full py-4 bg-cian-electrico text-negro-mate font-bold text-lg
+                                           hover:shadow-cian transition-all"
+                            >
+                                INGRESAR
+                            </button>
+                        </form>
+                        
+                        <a 
+                            href="index.html"
+                            className="block w-full mt-4 py-3 border border-gray-700 text-gray-400 text-center
+                                       hover:text-white hover:border-gray-500 transition-colors"
+                        >
+                            Ir al sitio principal
+                        </a>
+                    </div>
+                </div>
+            );
+        };
+
+        // ============================================================
+        // COMPONENTE FILA DE TURNO (MOBILE FRIENDLY)
+        // ============================================================
+
+        const TurnoCard = ({ turno, onAceptar, onRechazar, onEliminar }) => {
+            const estadoClases = {
+                [ESTADOS_TURNO.PENDIENTE]: 'bg-yellow-500/20 text-yellow-400 border-yellow-500',
+                [ESTADOS_TURNO.ACEPTADO]: 'bg-green-500/20 text-green-400 border-green-500',
+                [ESTADOS_TURNO.RECHAZADO]: 'bg-red-500/20 text-red-400 border-red-500'
+            };
+
+            const estadoTexto = {
+                [ESTADOS_TURNO.PENDIENTE]: 'PENDIENTE',
+                [ESTADOS_TURNO.ACEPTADO]: 'ACEPTADO',
+                [ESTADOS_TURNO.RECHAZADO]: 'RECHAZADO'
+            };
+
+            const estado = turno.estado || ESTADOS_TURNO.PENDIENTE;
+
+            return (
+                <div className="bg-gray-900 border border-gray-800 p-4 mb-4">
+                    {/* Header con estado y fecha */}
+                    <div className="flex items-center justify-between mb-3">
+                        <span className={`px-3 py-1 text-xs font-bold border ${estadoClases[estado]}`}>
+                            {estadoTexto[estado]}
+                        </span>
+                        <span className="text-cian-electrico font-bold">
+                            {turno.fecha} - {turno.hora}
+                        </span>
+                    </div>
+                    
+                    {/* Info del cliente */}
+                    <div className="mb-3">
+                        <p className="text-white text-lg font-bold">{turno.nombre}</p>
+                        <p className="text-gray-400">{turno.whatsapp}</p>
+                    </div>
+                    
+                    {/* Servicio y precio */}
+                    <div className="flex items-center justify-between mb-4 p-2 bg-gray-800/50">
+                        <span className="text-gray-300">{turno.servicio?.nombre || 'N/A'}</span>
+                        <span className="text-cian-electrico font-black text-xl">
+                            ${turno.servicio?.precio?.toLocaleString('es-AR') || 'N/A'}
+                        </span>
+                    </div>
+                    
+                    {/* Acciones */}
+                    <div className="grid grid-cols-4 gap-2">
+                        {estado !== ESTADOS_TURNO.ACEPTADO && (
+                            <button 
+                                onClick={() => onAceptar(turno.id)}
+                                className="flex flex-col items-center gap-1 p-3 bg-green-600 hover:bg-green-500 
+                                           text-white transition-colors rounded"
+                            >
+                                <Icon name="Check" size={20} />
+                                <span className="text-xs">Aceptar</span>
+                            </button>
+                        )}
+                        {estado === ESTADOS_TURNO.ACEPTADO && (
+                            <div className="flex flex-col items-center gap-1 p-3 bg-gray-700 text-gray-500 rounded">
+                                <Icon name="Check" size={20} />
+                                <span className="text-xs">Aceptado</span>
+                            </div>
+                        )}
+                        
+                        {estado !== ESTADOS_TURNO.RECHAZADO && (
+                            <button 
+                                onClick={() => onRechazar(turno.id)}
+                                className="flex flex-col items-center gap-1 p-3 bg-red-600 hover:bg-red-500 
+                                           text-white transition-colors rounded"
+                            >
+                                <Icon name="X" size={20} />
+                                <span className="text-xs">Rechazar</span>
+                            </button>
+                        )}
+                        {estado === ESTADOS_TURNO.RECHAZADO && (
+                            <div className="flex flex-col items-center gap-1 p-3 bg-gray-700 text-gray-500 rounded">
+                                <Icon name="X" size={20} />
+                                <span className="text-xs">Rechazado</span>
+                            </div>
+                        )}
+                        
+                        <a 
+                            href={`https://wa.me/54${turno.whatsapp}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex flex-col items-center gap-1 p-3 bg-green-700 hover:bg-green-600 
+                                       text-white transition-colors rounded"
+                        >
+                            <Icon name="MessageCircle" size={20} />
+                            <span className="text-xs">WhatsApp</span>
+                        </a>
+                        
+                        <button 
+                            onClick={() => onEliminar(turno.id)}
+                            className="flex flex-col items-center gap-1 p-3 bg-gray-700 hover:bg-gray-600 
+                                       text-white transition-colors rounded"
+                        >
+                            <Icon name="Trash2" size={20} />
+                            <span className="text-xs">Eliminar</span>
+                        </button>
+                    </div>
+                </div>
+            );
+        };
+
+        // ============================================================
+        // COMPONENTE TABLA DESKTOP
+        // ============================================================
+
+        const TurnoRow = ({ turno, onAceptar, onRechazar, onEliminar }) => {
+            const estadoClases = {
+                [ESTADOS_TURNO.PENDIENTE]: 'bg-yellow-500/20 text-yellow-400 border-yellow-500',
+                [ESTADOS_TURNO.ACEPTADO]: 'bg-green-500/20 text-green-400 border-green-500',
+                [ESTADOS_TURNO.RECHAZADO]: 'bg-red-500/20 text-red-400 border-red-500'
+            };
+
+            const estadoTexto = {
+                [ESTADOS_TURNO.PENDIENTE]: 'PENDIENTE',
+                [ESTADOS_TURNO.ACEPTADO]: 'ACEPTADO',
+                [ESTADOS_TURNO.RECHAZADO]: 'RECHAZADO'
+            };
+
+            const estado = turno.estado || ESTADOS_TURNO.PENDIENTE;
+
+            return (
+                <tr className="border-b border-gray-800 hover:bg-gray-800/50 transition-colors">
+                    <td className="p-4">
+                        <span className={`px-3 py-1 text-xs font-bold border ${estadoClases[estado]}`}>
+                            {estadoTexto[estado]}
+                        </span>
+                    </td>
+                    <td className="p-4 text-white font-medium">{turno.nombre}</td>
+                    <td className="p-4 text-gray-300">{turno.whatsapp}</td>
+                    <td className="p-4 text-gray-300">{turno.servicio?.nombre || 'N/A'}</td>
+                    <td className="p-4 text-cian-electrico font-bold">
+                        ${turno.servicio?.precio?.toLocaleString('es-AR') || 'N/A'}
+                    </td>
+                    <td className="p-4 text-gray-300">{turno.fecha}</td>
+                    <td className="p-4 text-gray-300">{turno.hora}</td>
+                    <td className="p-4">
+                        <div className="flex gap-2">
+                            {estado !== ESTADOS_TURNO.ACEPTADO && (
+                                <button 
+                                    onClick={() => onAceptar(turno.id)}
+                                    title="Aceptar turno"
+                                    className="p-2 bg-green-600 hover:bg-green-500 text-white transition-colors"
+                                >
+                                    <Icon name="Check" size={16} />
+                                </button>
+                            )}
+                            {estado !== ESTADOS_TURNO.RECHAZADO && (
+                                <button 
+                                    onClick={() => onRechazar(turno.id)}
+                                    title="Rechazar turno"
+                                    className="p-2 bg-red-600 hover:bg-red-500 text-white transition-colors"
+                                >
+                                    <Icon name="X" size={16} />
+                                </button>
+                            )}
+                            <button 
+                                onClick={() => onEliminar(turno.id)}
+                                title="Eliminar turno"
+                                className="p-2 bg-gray-700 hover:bg-gray-600 text-white transition-colors"
+                            >
+                                <Icon name="Trash2" size={16} />
+                            </button>
+                            <a 
+                                href={`https://wa.me/54${turno.whatsapp}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title="Contactar por WhatsApp"
+                                className="p-2 bg-green-700 hover:bg-green-600 text-white transition-colors"
+                            >
+                                <Icon name="MessageCircle" size={16} />
+                            </a>
+                        </div>
+                    </td>
+                </tr>
+            );
+        };
+
+        // ============================================================
+        // COMPONENTE PANEL DE ADMINISTRACIÓN
+        // ============================================================
+
+        const AdminPanel = ({ onLogout }) => {
+            const [turnos, setTurnos] = useState([]);
+            const [loading, setLoading] = useState(true);
+            const [filtroEstado, setFiltroEstado] = useState('todos');
+            const [filtroFecha, setFiltroFecha] = useState('');
+            const [ultimaActualizacion, setUltimaActualizacion] = useState(new Date());
+
+            // Cargar turnos desde Firebase
+            useEffect(() => {
+                if (!db) {
+                    setTurnos([
+                        { id: '1', nombre: 'Juan Demo', whatsapp: '1123456789', servicio: SERVICIOS[0], fecha: '2026-01-31', hora: '18:00', estado: ESTADOS_TURNO.PENDIENTE },
+                        { id: '2', nombre: 'Pedro Demo', whatsapp: '1198765432', servicio: SERVICIOS[1], fecha: '2026-02-01', hora: '10:00', estado: ESTADOS_TURNO.ACEPTADO }
+                    ]);
+                    setLoading(false);
+                    return;
+                }
+
+                const unsubscribe = db.collection(APPOINTMENTS_PATH)
+                    .orderBy('fecha', 'desc')
+                    .onSnapshot((snapshot) => {
+                        const turnosData = snapshot.docs.map(doc => ({
+                            id: doc.id,
+                            ...doc.data()
+                        }));
+                        setTurnos(turnosData);
+                        setLoading(false);
+                        setUltimaActualizacion(new Date());
+                    }, (error) => {
+                        console.error('Error al cargar turnos:', error);
+                        setLoading(false);
+                    });
+
+                return () => unsubscribe();
+            }, []);
+
+            // Actualizar estado del turno
+            const actualizarEstado = async (turnoId, nuevoEstado) => {
+                if (!db) {
+                    setTurnos(prev => prev.map(t => 
+                        t.id === turnoId ? { ...t, estado: nuevoEstado } : t
+                    ));
+                    return;
+                }
+
+                try {
+                    await db.collection(APPOINTMENTS_PATH).doc(turnoId).update({
+                        estado: nuevoEstado,
+                        fechaActualizacion: new Date().toISOString()
+                    });
+                } catch (error) {
+                    console.error('Error al actualizar turno:', error);
+                    alert('Error al actualizar el turno');
+                }
+            };
+
+            // Eliminar turno
+            const eliminarTurno = async (turnoId) => {
+                if (!confirm('¿Seguro que querés eliminar este turno?')) return;
+
+                if (!db) {
+                    setTurnos(prev => prev.filter(t => t.id !== turnoId));
+                    return;
+                }
+
+                try {
+                    await db.collection(APPOINTMENTS_PATH).doc(turnoId).delete();
+                } catch (error) {
+                    console.error('Error al eliminar turno:', error);
+                    alert('Error al eliminar el turno');
+                }
+            };
+
+            // Filtrar turnos
+            const turnosFiltrados = useMemo(() => {
+                return turnos.filter(turno => {
+                    const cumpleFiltroEstado = filtroEstado === 'todos' || 
+                        (turno.estado || ESTADOS_TURNO.PENDIENTE) === filtroEstado;
+                    const cumpleFiltroFecha = !filtroFecha || turno.fecha === filtroFecha;
+                    return cumpleFiltroEstado && cumpleFiltroFecha;
+                });
+            }, [turnos, filtroEstado, filtroFecha]);
+
+            // Estadísticas
+            const stats = useMemo(() => ({
+                total: turnos.length,
+                pendientes: turnos.filter(t => (t.estado || ESTADOS_TURNO.PENDIENTE) === ESTADOS_TURNO.PENDIENTE).length,
+                aceptados: turnos.filter(t => t.estado === ESTADOS_TURNO.ACEPTADO).length,
+                rechazados: turnos.filter(t => t.estado === ESTADOS_TURNO.RECHAZADO).length,
+                ingresosPotenciales: turnos
+                    .filter(t => t.estado === ESTADOS_TURNO.ACEPTADO)
+                    .reduce((sum, t) => sum + (t.servicio?.precio || 0), 0)
+            }), [turnos]);
+
+            // Cerrar sesión
+            const handleLogout = () => {
+                localStorage.removeItem('elias_admin_session');
+                onLogout();
+            };
+
+            return (
+                <div className="min-h-screen bg-negro-mate">
+                    {/* Header del Admin */}
+                    <header className="bg-gray-900 border-b border-gray-800 p-4 sticky top-0 z-10">
+                        <div className="max-w-7xl mx-auto flex items-center justify-between">
+                            <div>
+                                <h1 className="text-xl md:text-2xl font-black text-white">
+                                    <Icon name="Settings" size={24} className="inline mr-2" />
+                                    ELIAS <span className="text-cian-electrico">ADMIN</span>
+                                </h1>
+                                <p className="text-xs text-gray-500">
+                                    Actualizado: {ultimaActualizacion.toLocaleTimeString('es-AR')}
+                                </p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <a 
+                                    href="index.html"
+                                    className="hidden md:flex items-center gap-2 px-4 py-2 text-gray-400
+                                               hover:text-cian-electrico transition-colors"
+                                >
+                                    <Icon name="ExternalLink" size={18} />
+                                    Ver sitio
+                                </a>
+                                <button 
+                                    onClick={handleLogout}
+                                    className="flex items-center gap-2 px-4 py-2 border border-gray-700 text-gray-400
+                                               hover:text-white hover:border-gray-500 transition-colors"
+                                >
+                                    <Icon name="LogOut" size={18} />
+                                    <span className="hidden md:inline">Salir</span>
+                                </button>
+                            </div>
+                        </div>
+                    </header>
+
+                    <main className="max-w-7xl mx-auto p-4">
+                        {/* Estadísticas - Grid móvil optimizado */}
+                        <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-6">
+                            <div className="bg-gray-900 border border-gray-800 p-3 md:p-4">
+                                <p className="text-gray-400 text-xs md:text-sm">Total</p>
+                                <p className="text-2xl md:text-3xl font-black text-white">{stats.total}</p>
+                            </div>
+                            <div className="bg-gray-900 border border-yellow-500/30 p-3 md:p-4">
+                                <p className="text-yellow-400 text-xs md:text-sm">Pendientes</p>
+                                <p className="text-2xl md:text-3xl font-black text-yellow-400">{stats.pendientes}</p>
+                            </div>
+                            <div className="bg-gray-900 border border-green-500/30 p-3 md:p-4">
+                                <p className="text-green-400 text-xs md:text-sm">Aceptados</p>
+                                <p className="text-2xl md:text-3xl font-black text-green-400">{stats.aceptados}</p>
+                            </div>
+                            <div className="bg-gray-900 border border-red-500/30 p-3 md:p-4">
+                                <p className="text-red-400 text-xs md:text-sm">Rechazados</p>
+                                <p className="text-2xl md:text-3xl font-black text-red-400">{stats.rechazados}</p>
+                            </div>
+                            <div className="bg-gray-900 border border-cian-electrico/30 p-3 md:p-4 col-span-2 md:col-span-1">
+                                <p className="text-cian-electrico text-xs md:text-sm">Ingresos</p>
+                                <p className="text-xl md:text-2xl font-black text-cian-electrico">
+                                    ${stats.ingresosPotenciales.toLocaleString('es-AR')}
+                                </p>
+                            </div>
+                        </div>
+
+                        {/* Filtros */}
+                        <div className="flex flex-wrap gap-3 mb-6">
+                            <div className="flex-1 min-w-[140px]">
+                                <label className="block text-gray-400 text-xs mb-1">Estado</label>
+                                <select 
+                                    value={filtroEstado}
+                                    onChange={(e) => setFiltroEstado(e.target.value)}
+                                    className="w-full bg-gray-900 border border-gray-700 text-white p-2 text-sm
+                                               focus:outline-none focus:border-cian-electrico"
+                                >
+                                    <option value="todos">Todos</option>
+                                    <option value={ESTADOS_TURNO.PENDIENTE}>Pendientes</option>
+                                    <option value={ESTADOS_TURNO.ACEPTADO}>Aceptados</option>
+                                    <option value={ESTADOS_TURNO.RECHAZADO}>Rechazados</option>
+                                </select>
+                            </div>
+                            <div className="flex-1 min-w-[140px]">
+                                <label className="block text-gray-400 text-xs mb-1">Fecha</label>
+                                <input 
+                                    type="date"
+                                    value={filtroFecha}
+                                    onChange={(e) => setFiltroFecha(e.target.value)}
+                                    className="w-full bg-gray-900 border border-gray-700 text-white p-2 text-sm
+                                               focus:outline-none focus:border-cian-electrico"
+                                />
+                            </div>
+                            {(filtroEstado !== 'todos' || filtroFecha) && (
+                                <div className="flex items-end">
+                                    <button 
+                                        onClick={() => { setFiltroEstado('todos'); setFiltroFecha(''); }}
+                                        className="px-4 py-2 text-sm text-cian-electrico hover:text-white transition-colors"
+                                    >
+                                        Limpiar
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Lista de turnos - Móvil: Cards, Desktop: Tabla */}
+                        {loading ? (
+                            <div className="bg-gray-900 border border-gray-800 p-8 text-center">
+                                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-cian-electrico mx-auto mb-4"></div>
+                                <p className="text-gray-400">Cargando turnos...</p>
+                            </div>
+                        ) : turnosFiltrados.length === 0 ? (
+                            <div className="bg-gray-900 border border-gray-800 p-8 text-center">
+                                <Icon name="Calendar" size={48} className="mx-auto mb-4 text-gray-600" />
+                                <p className="text-gray-400">No hay turnos para mostrar</p>
+                            </div>
+                        ) : (
+                            <>
+                                {/* Vista móvil - Cards */}
+                                <div className="md:hidden">
+                                    {turnosFiltrados.map(turno => (
+                                        <TurnoCard 
+                                            key={turno.id}
+                                            turno={turno}
+                                            onAceptar={(id) => actualizarEstado(id, ESTADOS_TURNO.ACEPTADO)}
+                                            onRechazar={(id) => actualizarEstado(id, ESTADOS_TURNO.RECHAZADO)}
+                                            onEliminar={eliminarTurno}
+                                        />
+                                    ))}
+                                </div>
+
+                                {/* Vista desktop - Tabla */}
+                                <div className="hidden md:block bg-gray-900 border border-gray-800 overflow-x-auto">
+                                    <table className="w-full">
+                                        <thead className="bg-gray-800">
+                                            <tr>
+                                                <th className="p-4 text-left text-gray-400 font-bold">ESTADO</th>
+                                                <th className="p-4 text-left text-gray-400 font-bold">CLIENTE</th>
+                                                <th className="p-4 text-left text-gray-400 font-bold">WHATSAPP</th>
+                                                <th className="p-4 text-left text-gray-400 font-bold">SERVICIO</th>
+                                                <th className="p-4 text-left text-gray-400 font-bold">PRECIO</th>
+                                                <th className="p-4 text-left text-gray-400 font-bold">FECHA</th>
+                                                <th className="p-4 text-left text-gray-400 font-bold">HORA</th>
+                                                <th className="p-4 text-left text-gray-400 font-bold">ACCIONES</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {turnosFiltrados.map(turno => (
+                                                <TurnoRow 
+                                                    key={turno.id}
+                                                    turno={turno}
+                                                    onAceptar={(id) => actualizarEstado(id, ESTADOS_TURNO.ACEPTADO)}
+                                                    onRechazar={(id) => actualizarEstado(id, ESTADOS_TURNO.RECHAZADO)}
+                                                    onEliminar={eliminarTurno}
+                                                />
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </>
+                        )}
+
+                        {/* Footer con info */}
+                        <div className="mt-6 p-4 bg-gray-900/50 border border-gray-800 text-center">
+                            <p className="text-gray-500 text-sm">
+                                Los turnos se actualizan en tiempo real
+                            </p>
+                        </div>
+                    </main>
+                </div>
+            );
+        };
+
+        // ============================================================
+        // COMPONENTE PRINCIPAL
+        // ============================================================
+
+        const App = () => {
+            const [autenticado, setAutenticado] = useState(false);
+
+            if (!autenticado) {
+                return <AdminLogin onLogin={() => setAutenticado(true)} />;
+            }
+
+            return <AdminPanel onLogout={() => setAutenticado(false)} />;
+        };
+
+        // ============================================================
+        // RENDERIZADO
+        // ============================================================
+        
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+
+        console.log('ELIAS BARBER - Panel Admin cargado');
+    </script>
+</body>
+</html>
