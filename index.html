@@ -1,0 +1,1615 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Elias Barber - Reservá tu Turno</title>
+    
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- React & ReactDOM CDN -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+    
+    <!-- Babel para JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore-compat.js"></script>
+    
+    <!-- Configuración personalizada de Tailwind -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'negro-mate': '#0a0a0a',
+                        'cian-electrico': '#00ffff',
+                        'cian-oscuro': '#008b8b',
+                    },
+                    fontFamily: {
+                        'urbana': ['system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+                    },
+                    boxShadow: {
+                        'cian': '0 0 20px rgba(0, 255, 255, 0.3)',
+                        'cian-intense': '0 0 40px rgba(0, 255, 255, 0.5)',
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <style>
+        /* Estilos base para el scroll y selección */
+        * {
+            scrollbar-width: thin;
+            scrollbar-color: #00ffff #0a0a0a;
+        }
+        
+        *::-webkit-scrollbar {
+            width: 8px;
+        }
+        
+        *::-webkit-scrollbar-track {
+            background: #0a0a0a;
+        }
+        
+        *::-webkit-scrollbar-thumb {
+            background: linear-gradient(to bottom, #00ffff, #008b8b);
+            border-radius: 4px;
+        }
+        
+        ::selection {
+            background: #00ffff;
+            color: #0a0a0a;
+        }
+        
+        /* Animación de pulso para el botón principal */
+        @keyframes pulse-cian {
+            0%, 100% { box-shadow: 0 0 20px rgba(0, 255, 255, 0.3); }
+            50% { box-shadow: 0 0 40px rgba(0, 255, 255, 0.6); }
+        }
+        
+        .animate-pulse-cian {
+            animation: pulse-cian 2s ease-in-out infinite;
+        }
+        
+        /* Efecto glitch para el título */
+        @keyframes glitch {
+            0%, 90%, 100% { transform: translate(0); }
+            92% { transform: translate(-2px, 2px); }
+            94% { transform: translate(2px, -2px); }
+            96% { transform: translate(-2px, -2px); }
+            98% { transform: translate(2px, 2px); }
+        }
+        
+        .glitch-hover:hover {
+            animation: glitch 0.3s ease-in-out;
+        }
+    </style>
+</head>
+<body class="bg-negro-mate min-h-screen font-urbana">
+    <div id="root"></div>
+    
+    <script type="text/babel">
+        /**
+         * ============================================================
+         * ELIAS BARBER - SISTEMA DE RESERVA DE TURNOS
+         * ============================================================
+         * 
+         * Aplicación MVP para reserva de turnos de barbería
+         * Desarrollado con React + Tailwind CSS + Firebase
+         * 
+         * @author Agente Claude Opus
+         * @version 1.0.0
+         * @description Sistema de turnos con validación de horarios,
+         *              integración con WhatsApp y persistencia en Firestore
+         * ============================================================
+         */
+
+        // ============================================================
+        // CONFIGURACIÓN DE FIREBASE
+        // ============================================================
+        
+        /**
+         * Configuración de Firebase - Elias Barber Production
+         * Proyecto: elias-barber-21079
+         */
+        const firebaseConfig = {
+            apiKey: "AIzaSyDrTOWXqnFE-bWYT2cnCBm9YOVbdHof1uY",
+            authDomain: "elias-barber-21079.firebaseapp.com",
+            databaseURL: "https://elias-barber-21079-default-rtdb.firebaseio.com",
+            projectId: "elias-barber-21079",
+            storageBucket: "elias-barber-21079.firebasestorage.app",
+            messagingSenderId: "157210331813",
+            appId: "1:157210331813:web:fbb186599928517735db4c",
+            measurementId: "G-TTKZCD35LN"
+        };
+
+        // Inicialización de Firebase (con manejo de errores)
+        let db = null;
+        try {
+            firebase.initializeApp(firebaseConfig);
+            db = firebase.firestore();
+            console.log('✅ Firebase inicializado correctamente');
+        } catch (error) {
+            console.warn("Firebase no inicializado:", error.message);
+        }
+
+        // Path de la colección en Firestore
+        const APPOINTMENTS_PATH = 'artifacts/1:157210331813:web:fbb186599928517735db4c/public/data/appointments';
+
+        // ============================================================
+        // HOOKS DE REACT (Destructuring)
+        // ============================================================
+        const { useState, useEffect, useCallback, useMemo } = React;
+
+        // ============================================================
+        // CONSTANTES DE NEGOCIO
+        // ============================================================
+        
+        /**
+         * Servicios disponibles en la barbería
+         * @constant {Array} SERVICIOS
+         */
+        const SERVICIOS = [
+            { id: 'local', nombre: 'Corte en Local', precio: 8000, icono: 'scissors' },
+            { id: 'domicilio', nombre: 'Corte a Domicilio', precio: 10000, icono: 'home' }
+        ];
+
+        /**
+         * Número de WhatsApp del negocio (Argentina)
+         * @constant {string} WHATSAPP_NUMERO
+         */
+        const WHATSAPP_NUMERO = '5491123371002';
+
+        /**
+         * Contraseña del panel de administración
+         * NOTA: En producción usar autenticación real de Firebase
+         * @constant {string} ADMIN_PASSWORD
+         */
+        const ADMIN_PASSWORD = 'elias2026';
+
+        /**
+         * Estados posibles de un turno
+         * @constant {Object} ESTADOS_TURNO
+         */
+        const ESTADOS_TURNO = {
+            PENDIENTE: 'pendiente',
+            ACEPTADO: 'aceptado',
+            RECHAZADO: 'rechazado'
+        };
+
+        /**
+         * Configuración de horarios por día de la semana
+         * 0 = Domingo, 1 = Lunes, ..., 6 = Sábado
+         * @constant {Object} HORARIOS_CONFIG
+         */
+        const HORARIOS_CONFIG = {
+            diasSemana: {
+                0: { habilitado: false, nombre: 'Domingo' },        // Domingo - CERRADO
+                1: { habilitado: true, horaInicio: 18, horaFin: 21, nombre: 'Lunes' },
+                2: { habilitado: true, horaInicio: 18, horaFin: 21, nombre: 'Martes' },
+                3: { habilitado: true, horaInicio: 18, horaFin: 21, nombre: 'Miércoles' },
+                4: { habilitado: true, horaInicio: 18, horaFin: 21, nombre: 'Jueves' },
+                5: { habilitado: true, horaInicio: 18, horaFin: 21, nombre: 'Viernes' },
+                6: { habilitado: true, horaInicio: 9, horaFin: 20, nombre: 'Sábado' }   // Sábado - Todo el día
+            },
+            duracionTurnoMinutos: 30
+        };
+
+        // ============================================================
+        // FUNCIONES DE VALIDACIÓN (PURAS - TESTEABLES CON PLAYWRIGHT)
+        // ============================================================
+
+        /**
+         * Valida si una fecha y hora son válidas según las reglas del negocio
+         * 
+         * Esta función es PURA (sin efectos secundarios) para facilitar
+         * el testing con Playwright u otras herramientas de QA.
+         * 
+         * REGLAS DE NEGOCIO:
+         * - Lunes a Viernes: Solo turnos desde las 18:00 hasta las 21:00
+         * - Sábados: Turnos de 09:00 a 20:00
+         * - Domingos: CERRADO (no se permiten turnos)
+         * - No se permiten turnos en fechas pasadas
+         * 
+         * @param {Date} fecha - Objeto Date con la fecha y hora a validar
+         * @param {Date} [fechaActual=new Date()] - Fecha actual (inyectable para testing)
+         * @returns {Object} Resultado de la validación
+         * @returns {boolean} returns.esValido - true si el horario es válido
+         * @returns {string} returns.mensaje - Mensaje descriptivo del resultado
+         * @returns {string} returns.codigo - Código de error para manejo programático
+         * 
+         * @example
+         * // Validar un sábado a las 10:00
+         * const resultado = validarHorarioBarberia(new Date('2026-02-07T10:00:00'));
+         * // { esValido: true, mensaje: 'Horario disponible', codigo: 'OK' }
+         * 
+         * @example
+         * // Validar un domingo (cerrado)
+         * const resultado = validarHorarioBarberia(new Date('2026-02-08T15:00:00'));
+         * // { esValido: false, mensaje: 'Los domingos estamos cerrados...', codigo: 'DOMINGO_CERRADO' }
+         */
+        function validarHorarioBarberia(fecha, fechaActual = new Date()) {
+            // Validación de parámetro
+            if (!(fecha instanceof Date) || isNaN(fecha.getTime())) {
+                return {
+                    esValido: false,
+                    mensaje: 'Fecha inválida. Por favor seleccioná una fecha correcta.',
+                    codigo: 'FECHA_INVALIDA'
+                };
+            }
+
+            // Obtener día de la semana (0-6)
+            const diaSemana = fecha.getDay();
+            const hora = fecha.getHours();
+            const configDia = HORARIOS_CONFIG.diasSemana[diaSemana];
+
+            // REGLA 1: Verificar si el día está habilitado
+            if (!configDia.habilitado) {
+                return {
+                    esValido: false,
+                    mensaje: 'Los domingos estamos cerrados. ¡Descansamos para atenderte mejor el resto de la semana!',
+                    codigo: 'DOMINGO_CERRADO'
+                };
+            }
+
+            // REGLA 2: Verificar que no sea una fecha pasada
+            const fechaSinHora = new Date(fecha.getFullYear(), fecha.getMonth(), fecha.getDate());
+            const actualSinHora = new Date(fechaActual.getFullYear(), fechaActual.getMonth(), fechaActual.getDate());
+            
+            if (fechaSinHora < actualSinHora) {
+                return {
+                    esValido: false,
+                    mensaje: 'No podés reservar en fechas pasadas. ¡Elegí una fecha futura!',
+                    codigo: 'FECHA_PASADA'
+                };
+            }
+
+            // REGLA 3: Si es hoy, verificar que la hora no haya pasado
+            if (fechaSinHora.getTime() === actualSinHora.getTime()) {
+                if (hora <= fechaActual.getHours()) {
+                    return {
+                        esValido: false,
+                        mensaje: 'Ese horario ya pasó. Elegí un horario más tarde o para otro día.',
+                        codigo: 'HORA_PASADA'
+                    };
+                }
+            }
+
+            // REGLA 4: Verificar rango horario según el día
+            if (hora < configDia.horaInicio || hora >= configDia.horaFin) {
+                if (diaSemana === 6) {
+                    return {
+                        esValido: false,
+                        mensaje: `Los sábados atendemos de ${configDia.horaInicio}:00 a ${configDia.horaFin}:00 hs.`,
+                        codigo: 'FUERA_HORARIO_SABADO'
+                    };
+                } else {
+                    return {
+                        esValido: false,
+                        mensaje: `De lunes a viernes atendemos desde las ${configDia.horaInicio}:00 hs. ¡Reservá para después de las 18!`,
+                        codigo: 'FUERA_HORARIO_SEMANA'
+                    };
+                }
+            }
+
+            // Si pasó todas las validaciones
+            return {
+                esValido: true,
+                mensaje: 'Horario disponible',
+                codigo: 'OK'
+            };
+        }
+
+        /**
+         * Genera los horarios disponibles para una fecha específica
+         * 
+         * @param {Date} fecha - Fecha para la cual generar horarios
+         * @returns {Array} Array de objetos con horarios disponibles
+         */
+        function generarHorariosDisponibles(fecha) {
+            if (!(fecha instanceof Date) || isNaN(fecha.getTime())) {
+                return [];
+            }
+
+            const diaSemana = fecha.getDay();
+            const configDia = HORARIOS_CONFIG.diasSemana[diaSemana];
+            
+            if (!configDia.habilitado) {
+                return [];
+            }
+
+            const horarios = [];
+            const duracion = HORARIOS_CONFIG.duracionTurnoMinutos;
+
+            for (let hora = configDia.horaInicio; hora < configDia.horaFin; hora++) {
+                // Agregamos turnos cada 30 minutos
+                for (let minuto = 0; minuto < 60; minuto += duracion) {
+                    const horaFormateada = `${hora.toString().padStart(2, '0')}:${minuto.toString().padStart(2, '0')}`;
+                    
+                    // Crear fecha completa para validación
+                    const fechaHora = new Date(fecha);
+                    fechaHora.setHours(hora, minuto, 0, 0);
+                    
+                    const validacion = validarHorarioBarberia(fechaHora);
+                    
+                    horarios.push({
+                        hora: horaFormateada,
+                        horaNum: hora,
+                        minutos: minuto,
+                        disponible: validacion.esValido,
+                        mensaje: validacion.mensaje
+                    });
+                }
+            }
+
+            return horarios;
+        }
+
+        /**
+         * Formatea una fecha en formato argentino
+         * 
+         * @param {Date} fecha - Fecha a formatear
+         * @returns {string} Fecha formateada (ej: "Sábado 7 de Febrero, 2026")
+         */
+        function formatearFechaArgentina(fecha) {
+            const opciones = { 
+                weekday: 'long', 
+                year: 'numeric', 
+                month: 'long', 
+                day: 'numeric' 
+            };
+            return fecha.toLocaleDateString('es-AR', opciones);
+        }
+
+        // ============================================================
+        // COMPONENTES DE ICONOS (usando Lucide)
+        // ============================================================
+
+        /**
+         * Componente wrapper para iconos de Lucide
+         * Renderiza iconos SVG de la librería Lucide
+         */
+        const Icon = ({ name, size = 24, className = '' }) => {
+            const iconRef = React.useRef(null);
+            
+            useEffect(() => {
+                if (iconRef.current && lucide[name]) {
+                    iconRef.current.innerHTML = '';
+                    const svg = lucide.createElement(lucide[name]);
+                    svg.setAttribute('width', size);
+                    svg.setAttribute('height', size);
+                    svg.setAttribute('class', className);
+                    iconRef.current.appendChild(svg);
+                }
+            }, [name, size, className]);
+            
+            return <span ref={iconRef} className={`inline-flex items-center justify-center ${className}`}></span>;
+        };
+
+        // ============================================================
+        // COMPONENTES DE UI
+        // ============================================================
+
+        /**
+         * Componente Hero Section
+         * Muestra el banner principal con el eslogan de la barbería
+         */
+        const HeroSection = ({ onReservar }) => (
+            <section className="relative min-h-[60vh] flex items-center justify-center overflow-hidden">
+                {/* Fondo con gradiente y efecto de ruido */}
+                <div className="absolute inset-0 bg-gradient-to-br from-negro-mate via-gray-900 to-negro-mate">
+                    <div className="absolute inset-0 opacity-20" 
+                         style={{ backgroundImage: 'url("data:image/svg+xml,%3Csvg viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg"%3E%3Cfilter id="noise"%3E%3CfeTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="4" stitchTiles="stitch"/%3E%3C/filter%3E%3Crect width="100%25" height="100%25" filter="url(%23noise)"/%3E%3C/svg%3E")' }}>
+                    </div>
+                </div>
+                
+                {/* Líneas decorativas estilo streetwear */}
+                <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-cian-electrico to-transparent"></div>
+                <div className="absolute bottom-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-cian-electrico to-transparent"></div>
+                
+                {/* Contenido principal */}
+                <div className="relative z-10 text-center px-4">
+                    {/* Logo/Nombre */}
+                    <h1 className="glitch-hover text-6xl md:text-8xl font-black text-white mb-4 tracking-tighter">
+                        ELIAS
+                        <span className="block text-cian-electrico drop-shadow-[0_0_30px_rgba(0,255,255,0.5)]">
+                            BARBER
+                        </span>
+                    </h1>
+                    
+                    {/* Eslogan principal */}
+                    <p className="text-2xl md:text-4xl font-bold text-gray-300 mb-8 tracking-wide">
+                        AL MEJOR <span className="text-cian-electrico">ESTILO</span>
+                    </p>
+                    
+                    {/* Decoración de tijeras */}
+                    <div className="flex justify-center gap-4 mb-8 text-cian-electrico opacity-60">
+                        <Icon name="Scissors" size={32} />
+                        <span className="text-2xl">✦</span>
+                        <Icon name="Scissors" size={32} className="transform rotate-180" />
+                    </div>
+                    
+                    {/* Botón CTA principal */}
+                    <button 
+                        onClick={onReservar}
+                        className="animate-pulse-cian bg-gradient-to-r from-cian-electrico to-cian-oscuro text-negro-mate 
+                                   font-black text-xl px-12 py-4 rounded-none border-2 border-cian-electrico
+                                   hover:bg-negro-mate hover:text-cian-electrico transition-all duration-300
+                                   transform hover:scale-105 uppercase tracking-widest"
+                    >
+                        RESERVÁ TU TURNO
+                    </button>
+                </div>
+            </section>
+        );
+
+        /**
+         * Componente de Tarjeta de Servicio
+         * Muestra información de cada servicio con su precio
+         */
+        const ServicioCard = ({ servicio, seleccionado, onSeleccionar }) => {
+            const iconName = servicio.id === 'local' ? 'Scissors' : 'Home';
+            
+            return (
+                <div 
+                    onClick={() => onSeleccionar(servicio)}
+                    className={`
+                        relative cursor-pointer p-6 border-2 transition-all duration-300
+                        ${seleccionado 
+                            ? 'border-cian-electrico bg-cian-electrico/10 shadow-cian' 
+                            : 'border-gray-700 bg-gray-900/50 hover:border-cian-electrico/50'
+                        }
+                    `}
+                >
+                    {/* Indicador de selección */}
+                    {seleccionado && (
+                        <div className="absolute -top-2 -right-2 bg-cian-electrico text-negro-mate p-1 rounded-full">
+                            <Icon name="Check" size={16} />
+                        </div>
+                    )}
+                    
+                    {/* Icono del servicio */}
+                    <div className={`mb-4 ${seleccionado ? 'text-cian-electrico' : 'text-gray-400'}`}>
+                        <Icon name={iconName} size={48} />
+                    </div>
+                    
+                    {/* Nombre del servicio */}
+                    <h3 className="text-xl font-bold text-white mb-2">{servicio.nombre}</h3>
+                    
+                    {/* Precio */}
+                    <p className="text-3xl font-black text-cian-electrico">
+                        ${servicio.precio.toLocaleString('es-AR')}
+                    </p>
+                </div>
+            );
+        };
+
+        /**
+         * Componente de Sección de Precios
+         * Muestra todas las tarjetas de servicios disponibles
+         */
+        const PreciosSection = ({ servicioSeleccionado, onSeleccionar }) => (
+            <section className="py-16 px-4 bg-gray-900/30">
+                <div className="max-w-4xl mx-auto">
+                    <h2 className="text-3xl font-bold text-center text-white mb-2">
+                        NUESTROS <span className="text-cian-electrico">SERVICIOS</span>
+                    </h2>
+                    <p className="text-gray-400 text-center mb-8">Elegí el que más te cope</p>
+                    
+                    <div className="grid md:grid-cols-2 gap-6">
+                        {SERVICIOS.map(servicio => (
+                            <ServicioCard 
+                                key={servicio.id}
+                                servicio={servicio}
+                                seleccionado={servicioSeleccionado?.id === servicio.id}
+                                onSeleccionar={onSeleccionar}
+                            />
+                        ))}
+                    </div>
+                </div>
+            </section>
+        );
+
+        /**
+         * Componente Selector de Fecha
+         * Input de tipo date con estilos personalizados
+         */
+        const SelectorFecha = ({ fecha, onChange, error }) => (
+            <div className="mb-6">
+                <label className="block text-gray-300 font-bold mb-2">
+                    <Icon name="Calendar" size={20} className="inline mr-2" />
+                    Fecha del turno
+                </label>
+                <input 
+                    type="date"
+                    value={fecha}
+                    onChange={(e) => onChange(e.target.value)}
+                    min={new Date().toISOString().split('T')[0]}
+                    className={`
+                        w-full bg-gray-900 border-2 p-4 text-white text-lg
+                        focus:outline-none focus:border-cian-electrico transition-colors
+                        ${error ? 'border-red-500' : 'border-gray-700'}
+                    `}
+                />
+                {error && (
+                    <p className="text-red-500 text-sm mt-2 flex items-center gap-2">
+                        <Icon name="AlertCircle" size={16} />
+                        {error}
+                    </p>
+                )}
+            </div>
+        );
+
+        /**
+         * Componente Selector de Hora
+         * Grilla de botones con horarios disponibles
+         */
+        const SelectorHora = ({ horarios, horaSeleccionada, onChange, error }) => (
+            <div className="mb-6">
+                <label className="block text-gray-300 font-bold mb-2">
+                    <Icon name="Clock" size={20} className="inline mr-2" />
+                    Horario
+                </label>
+                
+                {horarios.length === 0 ? (
+                    <div className="bg-gray-900/50 border border-gray-700 p-4 text-center">
+                        <p className="text-gray-400">Seleccioná primero una fecha para ver los horarios disponibles</p>
+                    </div>
+                ) : (
+                    <div className="grid grid-cols-3 md:grid-cols-4 gap-2">
+                        {horarios.map(horario => (
+                            <button
+                                key={horario.hora}
+                                onClick={() => horario.disponible && onChange(horario.hora)}
+                                disabled={!horario.disponible}
+                                title={!horario.disponible ? horario.mensaje : ''}
+                                className={`
+                                    p-3 text-center font-bold transition-all duration-200
+                                    ${!horario.disponible 
+                                        ? 'bg-gray-800 text-gray-600 cursor-not-allowed line-through' 
+                                        : horaSeleccionada === horario.hora
+                                            ? 'bg-cian-electrico text-negro-mate shadow-cian'
+                                            : 'bg-gray-900 text-white border border-gray-700 hover:border-cian-electrico'
+                                    }
+                                `}
+                            >
+                                {horario.hora}
+                            </button>
+                        ))}
+                    </div>
+                )}
+                
+                {error && (
+                    <p className="text-red-500 text-sm mt-2 flex items-center gap-2">
+                        <Icon name="AlertCircle" size={16} />
+                        {error}
+                    </p>
+                )}
+            </div>
+        );
+
+        /**
+         * Componente Input de Texto personalizado
+         * Usado para nombre y WhatsApp
+         */
+        const InputTexto = ({ label, icono, value, onChange, placeholder, tipo = 'text', error }) => (
+            <div className="mb-6">
+                <label className="block text-gray-300 font-bold mb-2">
+                    <Icon name={icono} size={20} className="inline mr-2" />
+                    {label}
+                </label>
+                <input 
+                    type={tipo}
+                    value={value}
+                    onChange={(e) => onChange(e.target.value)}
+                    placeholder={placeholder}
+                    className={`
+                        w-full bg-gray-900 border-2 p-4 text-white text-lg
+                        placeholder-gray-600 focus:outline-none focus:border-cian-electrico transition-colors
+                        ${error ? 'border-red-500' : 'border-gray-700'}
+                    `}
+                />
+                {error && (
+                    <p className="text-red-500 text-sm mt-2 flex items-center gap-2">
+                        <Icon name="AlertCircle" size={16} />
+                        {error}
+                    </p>
+                )}
+            </div>
+        );
+
+        /**
+         * Componente Formulario de Reserva
+         * Formulario completo para agendar un turno
+         */
+        const FormularioReserva = ({ onSubmit, loading }) => {
+            // Estados del formulario
+            const [fecha, setFecha] = useState('');
+            const [hora, setHora] = useState('');
+            const [servicio, setServicio] = useState(null);
+            const [nombre, setNombre] = useState('');
+            const [whatsapp, setWhatsapp] = useState('');
+            
+            // Estados de error
+            const [errores, setErrores] = useState({});
+            
+            // Generar horarios cuando cambia la fecha
+            const horariosDisponibles = useMemo(() => {
+                if (!fecha) return [];
+                const fechaObj = new Date(fecha + 'T00:00:00');
+                return generarHorariosDisponibles(fechaObj);
+            }, [fecha]);
+
+            // Validar formulario
+            const validarFormulario = () => {
+                const nuevosErrores = {};
+                
+                if (!servicio) {
+                    nuevosErrores.servicio = 'Tenés que elegir un servicio';
+                }
+                
+                if (!fecha) {
+                    nuevosErrores.fecha = 'Elegí una fecha para tu turno';
+                }
+                
+                if (!hora) {
+                    nuevosErrores.hora = 'Seleccioná un horario';
+                }
+                
+                if (!nombre.trim()) {
+                    nuevosErrores.nombre = '¿Cómo te llamás? Necesitamos tu nombre';
+                }
+                
+                if (!whatsapp.trim()) {
+                    nuevosErrores.whatsapp = 'Dejanos tu WhatsApp para confirmarte';
+                } else if (!/^\d{10,}$/.test(whatsapp.replace(/\D/g, ''))) {
+                    nuevosErrores.whatsapp = 'El número no parece válido. Usá solo números';
+                }
+                
+                // Validar horario con la función pura
+                if (fecha && hora) {
+                    const [horaNum, minutos] = hora.split(':').map(Number);
+                    const fechaCompleta = new Date(fecha + 'T00:00:00');
+                    fechaCompleta.setHours(horaNum, minutos);
+                    
+                    const validacionHorario = validarHorarioBarberia(fechaCompleta);
+                    if (!validacionHorario.esValido) {
+                        nuevosErrores.hora = validacionHorario.mensaje;
+                    }
+                }
+                
+                setErrores(nuevosErrores);
+                return Object.keys(nuevosErrores).length === 0;
+            };
+
+            // Manejar envío del formulario
+            const handleSubmit = (e) => {
+                e.preventDefault();
+                
+                if (validarFormulario()) {
+                    const datosReserva = {
+                        servicio: servicio,
+                        fecha: fecha,
+                        hora: hora,
+                        nombre: nombre.trim(),
+                        whatsapp: whatsapp.replace(/\D/g, ''),
+                        fechaCreacion: new Date().toISOString()
+                    };
+                    
+                    onSubmit(datosReserva);
+                }
+            };
+
+            // Reset hora cuando cambia la fecha
+            useEffect(() => {
+                setHora('');
+            }, [fecha]);
+
+            return (
+                <section id="reserva" className="py-16 px-4">
+                    <div className="max-w-2xl mx-auto">
+                        <h2 className="text-3xl font-bold text-center text-white mb-2">
+                            RESERVÁ TU <span className="text-cian-electrico">TURNO</span>
+                        </h2>
+                        <p className="text-gray-400 text-center mb-8">
+                            Completá el formulario y te confirmamos por WhatsApp
+                        </p>
+                        
+                        <form onSubmit={handleSubmit} className="bg-gray-900/50 border border-gray-800 p-8">
+                            {/* Selector de servicio */}
+                            <div className="mb-8">
+                                <label className="block text-gray-300 font-bold mb-4">
+                                    <Icon name="Scissors" size={20} className="inline mr-2" />
+                                    ¿Qué servicio querés?
+                                </label>
+                                <div className="grid grid-cols-2 gap-4">
+                                    {SERVICIOS.map(s => (
+                                        <button
+                                            key={s.id}
+                                            type="button"
+                                            onClick={() => setServicio(s)}
+                                            className={`
+                                                p-4 border-2 transition-all duration-200 text-left
+                                                ${servicio?.id === s.id 
+                                                    ? 'border-cian-electrico bg-cian-electrico/10' 
+                                                    : 'border-gray-700 hover:border-cian-electrico/50'
+                                                }
+                                            `}
+                                        >
+                                            <span className="block text-white font-bold">{s.nombre}</span>
+                                            <span className="text-cian-electrico font-black text-xl">
+                                                ${s.precio.toLocaleString('es-AR')}
+                                            </span>
+                                        </button>
+                                    ))}
+                                </div>
+                                {errores.servicio && (
+                                    <p className="text-red-500 text-sm mt-2 flex items-center gap-2">
+                                        <Icon name="AlertCircle" size={16} />
+                                        {errores.servicio}
+                                    </p>
+                                )}
+                            </div>
+                            
+                            {/* Selector de fecha */}
+                            <SelectorFecha 
+                                fecha={fecha}
+                                onChange={setFecha}
+                                error={errores.fecha}
+                            />
+                            
+                            {/* Información de horarios */}
+                            {fecha && (
+                                <div className="mb-4 p-3 bg-cian-electrico/10 border border-cian-electrico/30 text-sm">
+                                    <p className="text-cian-electrico">
+                                        <Icon name="Info" size={16} className="inline mr-2" />
+                                        {new Date(fecha + 'T00:00:00').getDay() === 6 
+                                            ? 'Sábados atendemos de 9:00 a 20:00 hs' 
+                                            : new Date(fecha + 'T00:00:00').getDay() === 0
+                                                ? 'Los domingos estamos cerrados'
+                                                : 'De lunes a viernes atendemos desde las 18:00 hs'
+                                        }
+                                    </p>
+                                </div>
+                            )}
+                            
+                            {/* Selector de hora */}
+                            <SelectorHora 
+                                horarios={horariosDisponibles}
+                                horaSeleccionada={hora}
+                                onChange={setHora}
+                                error={errores.hora}
+                            />
+                            
+                            {/* Datos de contacto */}
+                            <InputTexto 
+                                label="Tu nombre"
+                                icono="User"
+                                value={nombre}
+                                onChange={setNombre}
+                                placeholder="Ej: Juan Pérez"
+                                error={errores.nombre}
+                            />
+                            
+                            <InputTexto 
+                                label="Tu WhatsApp"
+                                icono="Phone"
+                                value={whatsapp}
+                                onChange={setWhatsapp}
+                                placeholder="Ej: 1123456789"
+                                tipo="tel"
+                                error={errores.whatsapp}
+                            />
+                            
+                            {/* Botón de envío */}
+                            <button 
+                                type="submit"
+                                disabled={loading}
+                                className={`
+                                    w-full py-4 font-black text-xl uppercase tracking-wider
+                                    transition-all duration-300 flex items-center justify-center gap-3
+                                    ${loading 
+                                        ? 'bg-gray-700 text-gray-400 cursor-wait' 
+                                        : 'bg-gradient-to-r from-cian-electrico to-cian-oscuro text-negro-mate hover:shadow-cian-intense'
+                                    }
+                                `}
+                            >
+                                {loading ? (
+                                    <>
+                                        <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-negro-mate"></div>
+                                        PROCESANDO...
+                                    </>
+                                ) : (
+                                    <>
+                                        <Icon name="CalendarCheck" size={24} />
+                                        CONFIRMAR TURNO
+                                    </>
+                                )}
+                            </button>
+                        </form>
+                    </div>
+                </section>
+            );
+        };
+
+        /**
+         * Componente Modal de Éxito
+         * Se muestra cuando la reserva se confirma exitosamente
+         */
+        const ModalExito = ({ reserva, onCerrar }) => {
+            /**
+             * Genera el link de WhatsApp con mensaje predefinido
+             * Usa la API de WhatsApp (wa.me) para abrir chat directo
+             */
+            const generarLinkWhatsApp = () => {
+                const mensaje = encodeURIComponent(
+                    `*ELIAS BARBER - NUEVA RESERVA*\n\n` +
+                    `Nombre: ${reserva.nombre}\n` +
+                    `Servicio: ${reserva.servicio.nombre}\n` +
+                    `Precio: $${reserva.servicio.precio.toLocaleString('es-AR')}\n` +
+                    `Fecha: ${formatearFechaArgentina(new Date(reserva.fecha + 'T00:00:00'))}\n` +
+                    `Hora: ${reserva.hora} hs\n` +
+                    `Mi WhatsApp: ${reserva.whatsapp}\n\n` +
+                    `Confirmo mi turno!`
+                );
+                
+                return `https://wa.me/${WHATSAPP_NUMERO}?text=${mensaje}`;
+            };
+
+            return (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-negro-mate/90 backdrop-blur-sm">
+                    <div className="relative max-w-md w-full bg-gray-900 border-2 border-cian-electrico shadow-cian-intense p-8 animate-[fadeIn_0.3s_ease-out]">
+                        {/* Botón cerrar */}
+                        <button 
+                            onClick={onCerrar}
+                            className="absolute top-4 right-4 text-gray-400 hover:text-white transition-colors"
+                        >
+                            <Icon name="X" size={24} />
+                        </button>
+                        
+                        {/* Icono de éxito */}
+                        <div className="text-center mb-6">
+                            <div className="inline-flex items-center justify-center w-20 h-20 rounded-full bg-cian-electrico/20 border-2 border-cian-electrico mb-4">
+                                <Icon name="Check" size={40} className="text-cian-electrico" />
+                            </div>
+                            <h3 className="text-2xl font-black text-white">
+                                ¡TURNO <span className="text-cian-electrico">RESERVADO</span>!
+                            </h3>
+                        </div>
+                        
+                        {/* Resumen de la reserva */}
+                        <div className="bg-gray-800/50 p-4 mb-6 space-y-2 text-gray-300">
+                            <p><strong className="text-cian-electrico">Servicio:</strong> {reserva.servicio.nombre}</p>
+                            <p><strong className="text-cian-electrico">Fecha:</strong> {formatearFechaArgentina(new Date(reserva.fecha + 'T00:00:00'))}</p>
+                            <p><strong className="text-cian-electrico">Hora:</strong> {reserva.hora} hs</p>
+                            <p><strong className="text-cian-electrico">Precio:</strong> ${reserva.servicio.precio.toLocaleString('es-AR')}</p>
+                        </div>
+                        
+                        {/* Mensaje informativo */}
+                        <p className="text-gray-400 text-sm text-center mb-6">
+                            Para finalizar, confirmá tu turno por WhatsApp. ¡Te esperamos!
+                        </p>
+                        
+                        {/* Botón de WhatsApp */}
+                        <a 
+                            href={generarLinkWhatsApp()}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex items-center justify-center gap-3 w-full py-4 bg-green-600 hover:bg-green-500 
+                                       text-white font-black text-lg uppercase tracking-wider transition-all duration-300
+                                       hover:shadow-[0_0_20px_rgba(34,197,94,0.5)]"
+                        >
+                            <Icon name="MessageCircle" size={24} />
+                            CONFIRMAR POR WHATSAPP
+                        </a>
+                        
+                        {/* Botón secundario */}
+                        <button 
+                            onClick={onCerrar}
+                            className="w-full mt-4 py-3 border border-gray-700 text-gray-400 
+                                       hover:text-white hover:border-gray-500 transition-colors"
+                        >
+                            Cerrar
+                        </button>
+                    </div>
+                </div>
+            );
+        };
+
+        /**
+         * Componente Modal de Error
+         * Se muestra cuando ocurre un error en la reserva
+         */
+        const ModalError = ({ mensaje, onCerrar, onReintentar }) => (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-negro-mate/90 backdrop-blur-sm">
+                <div className="relative max-w-md w-full bg-gray-900 border-2 border-red-500 p-8">
+                    {/* Icono de error */}
+                    <div className="text-center mb-6">
+                        <div className="inline-flex items-center justify-center w-20 h-20 rounded-full bg-red-500/20 border-2 border-red-500 mb-4">
+                            <Icon name="AlertTriangle" size={40} className="text-red-500" />
+                        </div>
+                        <h3 className="text-2xl font-black text-white">
+                            ¡UPS! <span className="text-red-500">ALGO SALIÓ MAL</span>
+                        </h3>
+                    </div>
+                    
+                    {/* Mensaje de error */}
+                    <p className="text-gray-300 text-center mb-6">{mensaje}</p>
+                    
+                    {/* Botones de acción */}
+                    <div className="flex gap-4">
+                        <button 
+                            onClick={onReintentar}
+                            className="flex-1 py-3 bg-gradient-to-r from-cian-electrico to-cian-oscuro 
+                                       text-negro-mate font-bold transition-all duration-300 hover:shadow-cian"
+                        >
+                            REINTENTAR
+                        </button>
+                        <button 
+                            onClick={onCerrar}
+                            className="flex-1 py-3 border border-gray-700 text-gray-400 
+                                       hover:text-white hover:border-gray-500 transition-colors"
+                        >
+                            CERRAR
+                        </button>
+                    </div>
+                </div>
+            </div>
+        );
+
+        /**
+         * Componente Footer
+         * Pie de página con información de contacto y horarios
+         */
+        const Footer = ({ onAdminClick }) => (
+            <footer className="bg-gray-900/80 border-t border-gray-800 py-8 px-4">
+                <div className="max-w-4xl mx-auto">
+                    {/* Horarios de atención */}
+                    <div className="text-center mb-8">
+                        <h4 className="text-xl font-bold text-white mb-4">
+                            <Icon name="Clock" size={20} className="inline mr-2" />
+                            HORARIOS DE ATENCIÓN
+                        </h4>
+                        <div className="grid md:grid-cols-3 gap-4 text-gray-400">
+                            <div className="bg-gray-800/50 p-4">
+                                <p className="text-cian-electrico font-bold">Lunes a Viernes</p>
+                                <p>18:00 a 21:00 hs</p>
+                            </div>
+                            <div className="bg-gray-800/50 p-4">
+                                <p className="text-cian-electrico font-bold">Sábados</p>
+                                <p>09:00 a 20:00 hs</p>
+                            </div>
+                            <div className="bg-gray-800/50 p-4">
+                                <p className="text-gray-600 font-bold">Domingos</p>
+                                <p className="text-gray-600">Cerrado</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    {/* Copyright y créditos */}
+                    <div className="text-center border-t border-gray-800 pt-6">
+                        <p className="text-gray-500 text-sm">
+                            © 2026 <span className="text-cian-electrico font-bold">ELIAS BARBER</span>. 
+                            Todos los derechos reservados.
+                        </p>
+                        <p className="text-gray-600 text-xs mt-2">
+                            Desarrollado con 💈 para lucir al mejor estilo
+                        </p>
+                        {/* Link oculto al admin */}
+                        <button 
+                            onClick={onAdminClick}
+                            className="mt-4 text-gray-700 hover:text-gray-500 text-xs transition-colors"
+                        >
+                            Acceso Admin
+                        </button>
+                    </div>
+                </div>
+            </footer>
+        );
+
+        // ============================================================
+        // COMPONENTES DEL PANEL DE ADMINISTRACIÓN
+        // ============================================================
+
+        /**
+         * Componente Login de Admin
+         * Pantalla de autenticación simple para el panel
+         */
+        const AdminLogin = ({ onLogin, onVolver }) => {
+            const [password, setPassword] = useState('');
+            const [error, setError] = useState('');
+
+            const handleSubmit = (e) => {
+                e.preventDefault();
+                if (password === ADMIN_PASSWORD) {
+                    onLogin();
+                } else {
+                    setError('Contraseña incorrecta');
+                    setPassword('');
+                }
+            };
+
+            return (
+                <div className="min-h-screen bg-negro-mate flex items-center justify-center p-4">
+                    <div className="max-w-md w-full bg-gray-900 border border-gray-800 p-8">
+                        <h2 className="text-2xl font-black text-white text-center mb-6">
+                            <Icon name="Lock" size={24} className="inline mr-2" />
+                            PANEL <span className="text-cian-electrico">ADMIN</span>
+                        </h2>
+                        
+                        <form onSubmit={handleSubmit}>
+                            <input 
+                                type="password"
+                                value={password}
+                                onChange={(e) => setPassword(e.target.value)}
+                                placeholder="Contraseña"
+                                className="w-full bg-gray-800 border-2 border-gray-700 p-4 text-white mb-4
+                                           focus:outline-none focus:border-cian-electrico"
+                            />
+                            
+                            {error && (
+                                <p className="text-red-500 text-sm mb-4 flex items-center gap-2">
+                                    <Icon name="AlertCircle" size={16} />
+                                    {error}
+                                </p>
+                            )}
+                            
+                            <button 
+                                type="submit"
+                                className="w-full py-3 bg-cian-electrico text-negro-mate font-bold
+                                           hover:shadow-cian transition-all"
+                            >
+                                INGRESAR
+                            </button>
+                        </form>
+                        
+                        <button 
+                            onClick={onVolver}
+                            className="w-full mt-4 py-3 border border-gray-700 text-gray-400
+                                       hover:text-white hover:border-gray-500 transition-colors"
+                        >
+                            Volver al sitio
+                        </button>
+                    </div>
+                </div>
+            );
+        };
+
+        /**
+         * Componente de fila de turno en la tabla admin
+         * Muestra los datos de un turno con acciones
+         */
+        const TurnoRow = ({ turno, onAceptar, onRechazar, onEliminar }) => {
+            const estadoClases = {
+                [ESTADOS_TURNO.PENDIENTE]: 'bg-yellow-500/20 text-yellow-400 border-yellow-500',
+                [ESTADOS_TURNO.ACEPTADO]: 'bg-green-500/20 text-green-400 border-green-500',
+                [ESTADOS_TURNO.RECHAZADO]: 'bg-red-500/20 text-red-400 border-red-500'
+            };
+
+            const estadoTexto = {
+                [ESTADOS_TURNO.PENDIENTE]: 'PENDIENTE',
+                [ESTADOS_TURNO.ACEPTADO]: 'ACEPTADO',
+                [ESTADOS_TURNO.RECHAZADO]: 'RECHAZADO'
+            };
+
+            const estado = turno.estado || ESTADOS_TURNO.PENDIENTE;
+
+            return (
+                <tr className="border-b border-gray-800 hover:bg-gray-800/50 transition-colors">
+                    <td className="p-4">
+                        <span className={`px-3 py-1 text-xs font-bold border ${estadoClases[estado]}`}>
+                            {estadoTexto[estado]}
+                        </span>
+                    </td>
+                    <td className="p-4 text-white font-medium">{turno.nombre}</td>
+                    <td className="p-4 text-gray-300">{turno.whatsapp}</td>
+                    <td className="p-4 text-gray-300">{turno.servicio?.nombre || 'N/A'}</td>
+                    <td className="p-4 text-cian-electrico font-bold">
+                        ${turno.servicio?.precio?.toLocaleString('es-AR') || 'N/A'}
+                    </td>
+                    <td className="p-4 text-gray-300">{turno.fecha}</td>
+                    <td className="p-4 text-gray-300">{turno.hora}</td>
+                    <td className="p-4">
+                        <div className="flex gap-2">
+                            {estado !== ESTADOS_TURNO.ACEPTADO && (
+                                <button 
+                                    onClick={() => onAceptar(turno.id)}
+                                    title="Aceptar turno"
+                                    className="p-2 bg-green-600 hover:bg-green-500 text-white transition-colors"
+                                >
+                                    <Icon name="Check" size={16} />
+                                </button>
+                            )}
+                            {estado !== ESTADOS_TURNO.RECHAZADO && (
+                                <button 
+                                    onClick={() => onRechazar(turno.id)}
+                                    title="Rechazar turno"
+                                    className="p-2 bg-red-600 hover:bg-red-500 text-white transition-colors"
+                                >
+                                    <Icon name="X" size={16} />
+                                </button>
+                            )}
+                            <button 
+                                onClick={() => onEliminar(turno.id)}
+                                title="Eliminar turno"
+                                className="p-2 bg-gray-700 hover:bg-gray-600 text-white transition-colors"
+                            >
+                                <Icon name="Trash2" size={16} />
+                            </button>
+                            <a 
+                                href={`https://wa.me/54${turno.whatsapp}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title="Contactar por WhatsApp"
+                                className="p-2 bg-green-700 hover:bg-green-600 text-white transition-colors"
+                            >
+                                <Icon name="MessageCircle" size={16} />
+                            </a>
+                        </div>
+                    </td>
+                </tr>
+            );
+        };
+
+        /**
+         * Componente Panel de Administración
+         * Vista completa para gestionar turnos
+         */
+        const AdminPanel = ({ onLogout }) => {
+            const [turnos, setTurnos] = useState([]);
+            const [loading, setLoading] = useState(true);
+            const [filtroEstado, setFiltroEstado] = useState('todos');
+            const [filtroFecha, setFiltroFecha] = useState('');
+
+            // Cargar turnos desde Firebase
+            useEffect(() => {
+                if (!db) {
+                    // Datos de prueba para modo demo
+                    setTurnos([
+                        { id: '1', nombre: 'Juan Demo', whatsapp: '1123456789', servicio: SERVICIOS[0], fecha: '2026-01-31', hora: '18:00', estado: ESTADOS_TURNO.PENDIENTE },
+                        { id: '2', nombre: 'Pedro Demo', whatsapp: '1198765432', servicio: SERVICIOS[1], fecha: '2026-02-01', hora: '10:00', estado: ESTADOS_TURNO.ACEPTADO }
+                    ]);
+                    setLoading(false);
+                    return;
+                }
+
+                // Suscripción en tiempo real a los turnos
+                const unsubscribe = db.collection(APPOINTMENTS_PATH)
+                    .orderBy('fecha', 'desc')
+                    .onSnapshot((snapshot) => {
+                        const turnosData = snapshot.docs.map(doc => ({
+                            id: doc.id,
+                            ...doc.data()
+                        }));
+                        setTurnos(turnosData);
+                        setLoading(false);
+                    }, (error) => {
+                        console.error('Error al cargar turnos:', error);
+                        setLoading(false);
+                    });
+
+                return () => unsubscribe();
+            }, []);
+
+            // Actualizar estado del turno
+            const actualizarEstado = async (turnoId, nuevoEstado) => {
+                if (!db) {
+                    setTurnos(prev => prev.map(t => 
+                        t.id === turnoId ? { ...t, estado: nuevoEstado } : t
+                    ));
+                    return;
+                }
+
+                try {
+                    await db.collection(APPOINTMENTS_PATH).doc(turnoId).update({
+                        estado: nuevoEstado,
+                        fechaActualizacion: new Date().toISOString()
+                    });
+                } catch (error) {
+                    console.error('Error al actualizar turno:', error);
+                    alert('Error al actualizar el turno');
+                }
+            };
+
+            // Eliminar turno
+            const eliminarTurno = async (turnoId) => {
+                if (!confirm('¿Seguro que querés eliminar este turno?')) return;
+
+                if (!db) {
+                    setTurnos(prev => prev.filter(t => t.id !== turnoId));
+                    return;
+                }
+
+                try {
+                    await db.collection(APPOINTMENTS_PATH).doc(turnoId).delete();
+                } catch (error) {
+                    console.error('Error al eliminar turno:', error);
+                    alert('Error al eliminar el turno');
+                }
+            };
+
+            // Filtrar turnos
+            const turnosFiltrados = useMemo(() => {
+                return turnos.filter(turno => {
+                    const cumpleFiltroEstado = filtroEstado === 'todos' || 
+                        (turno.estado || ESTADOS_TURNO.PENDIENTE) === filtroEstado;
+                    const cumpleFiltroFecha = !filtroFecha || turno.fecha === filtroFecha;
+                    return cumpleFiltroEstado && cumpleFiltroFecha;
+                });
+            }, [turnos, filtroEstado, filtroFecha]);
+
+            // Estadísticas
+            const stats = useMemo(() => ({
+                total: turnos.length,
+                pendientes: turnos.filter(t => (t.estado || ESTADOS_TURNO.PENDIENTE) === ESTADOS_TURNO.PENDIENTE).length,
+                aceptados: turnos.filter(t => t.estado === ESTADOS_TURNO.ACEPTADO).length,
+                rechazados: turnos.filter(t => t.estado === ESTADOS_TURNO.RECHAZADO).length,
+                ingresosPotenciales: turnos
+                    .filter(t => t.estado === ESTADOS_TURNO.ACEPTADO)
+                    .reduce((sum, t) => sum + (t.servicio?.precio || 0), 0)
+            }), [turnos]);
+
+            return (
+                <div className="min-h-screen bg-negro-mate">
+                    {/* Header del Admin */}
+                    <header className="bg-gray-900 border-b border-gray-800 p-4">
+                        <div className="max-w-7xl mx-auto flex items-center justify-between">
+                            <h1 className="text-2xl font-black text-white">
+                                <Icon name="Settings" size={24} className="inline mr-2" />
+                                ELIAS BARBER <span className="text-cian-electrico">ADMIN</span>
+                            </h1>
+                            <button 
+                                onClick={onLogout}
+                                className="flex items-center gap-2 px-4 py-2 border border-gray-700 text-gray-400
+                                           hover:text-white hover:border-gray-500 transition-colors"
+                            >
+                                <Icon name="LogOut" size={18} />
+                                Salir
+                            </button>
+                        </div>
+                    </header>
+
+                    <main className="max-w-7xl mx-auto p-4 md:p-8">
+                        {/* Estadísticas */}
+                        <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-8">
+                            <div className="bg-gray-900 border border-gray-800 p-4">
+                                <p className="text-gray-400 text-sm">Total Turnos</p>
+                                <p className="text-3xl font-black text-white">{stats.total}</p>
+                            </div>
+                            <div className="bg-gray-900 border border-yellow-500/30 p-4">
+                                <p className="text-yellow-400 text-sm">Pendientes</p>
+                                <p className="text-3xl font-black text-yellow-400">{stats.pendientes}</p>
+                            </div>
+                            <div className="bg-gray-900 border border-green-500/30 p-4">
+                                <p className="text-green-400 text-sm">Aceptados</p>
+                                <p className="text-3xl font-black text-green-400">{stats.aceptados}</p>
+                            </div>
+                            <div className="bg-gray-900 border border-red-500/30 p-4">
+                                <p className="text-red-400 text-sm">Rechazados</p>
+                                <p className="text-3xl font-black text-red-400">{stats.rechazados}</p>
+                            </div>
+                            <div className="bg-gray-900 border border-cian-electrico/30 p-4 col-span-2 md:col-span-1">
+                                <p className="text-cian-electrico text-sm">Ingresos (Aceptados)</p>
+                                <p className="text-2xl font-black text-cian-electrico">
+                                    ${stats.ingresosPotenciales.toLocaleString('es-AR')}
+                                </p>
+                            </div>
+                        </div>
+
+                        {/* Filtros */}
+                        <div className="flex flex-wrap gap-4 mb-6">
+                            <div>
+                                <label className="block text-gray-400 text-sm mb-1">Filtrar por estado</label>
+                                <select 
+                                    value={filtroEstado}
+                                    onChange={(e) => setFiltroEstado(e.target.value)}
+                                    className="bg-gray-900 border border-gray-700 text-white p-2 
+                                               focus:outline-none focus:border-cian-electrico"
+                                >
+                                    <option value="todos">Todos</option>
+                                    <option value={ESTADOS_TURNO.PENDIENTE}>Pendientes</option>
+                                    <option value={ESTADOS_TURNO.ACEPTADO}>Aceptados</option>
+                                    <option value={ESTADOS_TURNO.RECHAZADO}>Rechazados</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label className="block text-gray-400 text-sm mb-1">Filtrar por fecha</label>
+                                <input 
+                                    type="date"
+                                    value={filtroFecha}
+                                    onChange={(e) => setFiltroFecha(e.target.value)}
+                                    className="bg-gray-900 border border-gray-700 text-white p-2
+                                               focus:outline-none focus:border-cian-electrico"
+                                />
+                            </div>
+                            {(filtroEstado !== 'todos' || filtroFecha) && (
+                                <div className="flex items-end">
+                                    <button 
+                                        onClick={() => { setFiltroEstado('todos'); setFiltroFecha(''); }}
+                                        className="px-4 py-2 text-gray-400 hover:text-white transition-colors"
+                                    >
+                                        Limpiar filtros
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Tabla de turnos */}
+                        <div className="bg-gray-900 border border-gray-800 overflow-x-auto">
+                            {loading ? (
+                                <div className="p-8 text-center">
+                                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-cian-electrico mx-auto mb-4"></div>
+                                    <p className="text-gray-400">Cargando turnos...</p>
+                                </div>
+                            ) : turnosFiltrados.length === 0 ? (
+                                <div className="p-8 text-center">
+                                    <Icon name="Calendar" size={48} className="mx-auto mb-4 text-gray-600" />
+                                    <p className="text-gray-400">No hay turnos para mostrar</p>
+                                </div>
+                            ) : (
+                                <table className="w-full">
+                                    <thead className="bg-gray-800">
+                                        <tr>
+                                            <th className="p-4 text-left text-gray-400 font-bold">ESTADO</th>
+                                            <th className="p-4 text-left text-gray-400 font-bold">CLIENTE</th>
+                                            <th className="p-4 text-left text-gray-400 font-bold">WHATSAPP</th>
+                                            <th className="p-4 text-left text-gray-400 font-bold">SERVICIO</th>
+                                            <th className="p-4 text-left text-gray-400 font-bold">PRECIO</th>
+                                            <th className="p-4 text-left text-gray-400 font-bold">FECHA</th>
+                                            <th className="p-4 text-left text-gray-400 font-bold">HORA</th>
+                                            <th className="p-4 text-left text-gray-400 font-bold">ACCIONES</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {turnosFiltrados.map(turno => (
+                                            <TurnoRow 
+                                                key={turno.id}
+                                                turno={turno}
+                                                onAceptar={(id) => actualizarEstado(id, ESTADOS_TURNO.ACEPTADO)}
+                                                onRechazar={(id) => actualizarEstado(id, ESTADOS_TURNO.RECHAZADO)}
+                                                onEliminar={eliminarTurno}
+                                            />
+                                        ))}
+                                    </tbody>
+                                </table>
+                            )}
+                        </div>
+
+                        {/* Leyenda */}
+                        <div className="mt-6 p-4 bg-gray-900/50 border border-gray-800">
+                            <p className="text-gray-400 text-sm mb-2 font-bold">Acciones disponibles:</p>
+                            <div className="flex flex-wrap gap-4 text-sm text-gray-500">
+                                <span><Icon name="Check" size={14} className="inline text-green-500" /> Aceptar turno</span>
+                                <span><Icon name="X" size={14} className="inline text-red-500" /> Rechazar turno</span>
+                                <span><Icon name="Trash2" size={14} className="inline text-gray-400" /> Eliminar turno</span>
+                                <span><Icon name="MessageCircle" size={14} className="inline text-green-500" /> Contactar cliente</span>
+                            </div>
+                        </div>
+                    </main>
+                </div>
+            );
+        };
+
+        // ============================================================
+        // COMPONENTE PRINCIPAL DE LA APLICACIÓN
+        // ============================================================
+
+        /**
+         * App - Componente raíz de la aplicación
+         * Maneja el estado global y la lógica de reservas
+         */
+        const App = () => {
+            // Estados de la aplicación
+            const [reservaExitosa, setReservaExitosa] = useState(null);
+            const [error, setError] = useState(null);
+            const [loading, setLoading] = useState(false);
+            
+            // Estados del panel admin
+            const [vistaAdmin, setVistaAdmin] = useState(false);
+            const [adminAutenticado, setAdminAutenticado] = useState(false);
+
+            /**
+             * Maneja el scroll suave hacia el formulario de reserva
+             */
+            const scrollAReserva = useCallback(() => {
+                const elemento = document.getElementById('reserva');
+                if (elemento) {
+                    elemento.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
+            }, []);
+
+            /**
+             * Guarda la reserva en Firebase Firestore
+             * 
+             * @param {Object} datosReserva - Datos de la reserva a guardar
+             */
+            const guardarReservaEnFirebase = async (datosReserva) => {
+                if (!db) {
+                    console.log('Firebase no disponible - Modo demo');
+                    // En modo demo, simulamos el guardado
+                    return { id: 'demo-' + Date.now() };
+                }
+
+                try {
+                    const docRef = await db.collection(APPOINTMENTS_PATH).add({
+                        ...datosReserva,
+                        timestamp: firebase.firestore.FieldValue.serverTimestamp()
+                    });
+                    return { id: docRef.id };
+                } catch (error) {
+                    console.error('Error al guardar en Firestore:', error);
+                    throw new Error('No pudimos guardar tu reserva. Intentá de nuevo.');
+                }
+            };
+
+            /**
+             * Verifica si el horario ya está ocupado
+             * 
+             * @param {string} fecha - Fecha de la reserva
+             * @param {string} hora - Hora de la reserva
+             * @returns {boolean} true si el horario está disponible
+             */
+            const verificarDisponibilidad = async (fecha, hora) => {
+                if (!db) {
+                    // En modo demo, siempre está disponible
+                    return true;
+                }
+
+                try {
+                    const snapshot = await db.collection(APPOINTMENTS_PATH)
+                        .where('fecha', '==', fecha)
+                        .where('hora', '==', hora)
+                        .get();
+                    
+                    return snapshot.empty;
+                } catch (error) {
+                    console.error('Error al verificar disponibilidad:', error);
+                    // Si hay error, permitimos continuar (mejor UX)
+                    return true;
+                }
+            };
+
+            /**
+             * Maneja el envío del formulario de reserva
+             * Valida disponibilidad y guarda en Firebase
+             * 
+             * @param {Object} datosReserva - Datos del formulario
+             */
+            const handleReserva = async (datosReserva) => {
+                setLoading(true);
+                setError(null);
+
+                try {
+                    // Verificar disponibilidad del horario
+                    const disponible = await verificarDisponibilidad(datosReserva.fecha, datosReserva.hora);
+                    
+                    if (!disponible) {
+                        throw new Error('Este horario ya no está disponible. Por favor, elegí otro.');
+                    }
+
+                    // Guardar en Firebase
+                    const resultado = await guardarReservaEnFirebase(datosReserva);
+                    
+                    console.log('Reserva guardada con ID:', resultado.id);
+                    
+                    // Mostrar modal de éxito
+                    setReservaExitosa(datosReserva);
+                    
+                } catch (err) {
+                    console.error('Error en la reserva:', err);
+                    setError(err.message || 'Ocurrió un error inesperado. Intentá de nuevo.');
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            /**
+             * Cierra el modal de éxito y resetea el estado
+             */
+            const cerrarModalExito = () => {
+                setReservaExitosa(null);
+                // Scroll al top
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            };
+
+            /**
+             * Cierra el modal de error
+             */
+            const cerrarModalError = () => {
+                setError(null);
+            };
+
+            // Si está en vista admin, mostrar panel correspondiente
+            if (vistaAdmin) {
+                if (!adminAutenticado) {
+                    return (
+                        <AdminLogin 
+                            onLogin={() => setAdminAutenticado(true)}
+                            onVolver={() => setVistaAdmin(false)}
+                        />
+                    );
+                }
+                return (
+                    <AdminPanel 
+                        onLogout={() => {
+                            setAdminAutenticado(false);
+                            setVistaAdmin(false);
+                        }}
+                    />
+                );
+            }
+
+            return (
+                <div className="min-h-screen bg-negro-mate text-white">
+                    {/* Hero Section */}
+                    <HeroSection onReservar={scrollAReserva} />
+                    
+                    {/* Sección de Precios */}
+                    <PreciosSection />
+                    
+                    {/* Formulario de Reserva */}
+                    <FormularioReserva 
+                        onSubmit={handleReserva}
+                        loading={loading}
+                    />
+                    
+                    {/* Footer */}
+                    <Footer onAdminClick={() => setVistaAdmin(true)} />
+                    
+                    {/* Modal de Éxito */}
+                    {reservaExitosa && (
+                        <ModalExito 
+                            reserva={reservaExitosa}
+                            onCerrar={cerrarModalExito}
+                        />
+                    )}
+                    
+                    {/* Modal de Error */}
+                    {error && (
+                        <ModalError 
+                            mensaje={error}
+                            onCerrar={cerrarModalError}
+                            onReintentar={cerrarModalError}
+                        />
+                    )}
+                </div>
+            );
+        };
+
+        // ============================================================
+        // RENDERIZADO DE LA APLICACIÓN
+        // ============================================================
+        
+        // Montar la aplicación en el DOM
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+
+        // ============================================================
+        // EXPORTACIONES PARA TESTING (Playwright/Jest)
+        // ============================================================
+        
+        /**
+         * Exponemos las funciones puras al objeto window para
+         * facilitar el testing con Playwright u otras herramientas
+         */
+        window.EliasBarberUtils = {
+            validarHorarioBarberia,
+            generarHorariosDisponibles,
+            formatearFechaArgentina,
+            HORARIOS_CONFIG,
+            SERVICIOS
+        };
+
+        console.log('🔥 ELIAS BARBER - Sistema de Turnos cargado correctamente');
+        console.log('📋 Funciones de testing disponibles en window.EliasBarberUtils');
+    </script>
+</body>
+</html>
