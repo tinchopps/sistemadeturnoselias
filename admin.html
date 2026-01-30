@@ -80,6 +80,155 @@
         .pull-indicator {
             transition: transform 0.2s ease;
         }
+
+        /* ========================================
+           RESPONSIVE MOBILE STYLES
+           ======================================== */
+        
+        /* Safe area para iPhone X+ */
+        @supports (padding: max(0px)) {
+            body {
+                padding-left: max(0px, env(safe-area-inset-left));
+                padding-right: max(0px, env(safe-area-inset-right));
+                padding-bottom: max(0px, env(safe-area-inset-bottom));
+            }
+        }
+
+        /* Mejoras táctiles para móvil */
+        @media (max-width: 768px) {
+            /* Targets más grandes para touch */
+            button, a, select, input {
+                min-height: 44px;
+            }
+            
+            /* Deshabilitar zoom en inputs */
+            input, select, textarea {
+                font-size: 16px !important;
+            }
+
+            /* Animaciones suaves para móvil */
+            .turno-card {
+                transition: transform 0.2s ease, box-shadow 0.2s ease;
+            }
+            
+            .turno-card:active {
+                transform: scale(0.98);
+            }
+
+            /* Header móvil */
+            .mobile-header {
+                backdrop-filter: blur(10px);
+                -webkit-backdrop-filter: blur(10px);
+            }
+
+            /* Stats scroll horizontal */
+            .stats-scroll {
+                display: flex;
+                overflow-x: auto;
+                scroll-snap-type: x mandatory;
+                -webkit-overflow-scrolling: touch;
+                scrollbar-width: none;
+                -ms-overflow-style: none;
+                gap: 12px;
+                padding-bottom: 8px;
+            }
+            
+            .stats-scroll::-webkit-scrollbar {
+                display: none;
+            }
+            
+            .stats-scroll > div {
+                scroll-snap-align: start;
+                flex: 0 0 auto;
+                min-width: 130px;
+            }
+
+            /* Bottom sheet effect para filtros */
+            .filters-mobile {
+                border-radius: 16px 16px 0 0;
+            }
+
+            /* Swipe actions hint */
+            .swipe-hint {
+                background: linear-gradient(90deg, transparent, rgba(0,255,255,0.1), transparent);
+                animation: shimmer 2s infinite;
+            }
+            
+            @keyframes shimmer {
+                0% { background-position: -200% 0; }
+                100% { background-position: 200% 0; }
+            }
+        }
+
+        /* Tablets */
+        @media (min-width: 769px) and (max-width: 1024px) {
+            .tablet-grid {
+                grid-template-columns: repeat(2, 1fr) !important;
+            }
+        }
+
+        /* Landscape móvil */
+        @media (max-width: 768px) and (orientation: landscape) {
+            .landscape-compact {
+                padding-top: 8px !important;
+                padding-bottom: 8px !important;
+            }
+        }
+
+        /* Animación de entrada para cards */
+        @keyframes slideUp {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .animate-slide-up {
+            animation: slideUp 0.3s ease forwards;
+        }
+
+        /* Efecto glass para elementos flotantes */
+        .glass-effect {
+            background: rgba(17, 17, 17, 0.8);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+        }
+
+        /* Bottom navigation móvil */
+        .bottom-nav {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            z-index: 50;
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+
+        /* Floating action button */
+        .fab {
+            position: fixed;
+            bottom: 80px;
+            right: 16px;
+            z-index: 40;
+            width: 56px;
+            height: 56px;
+            border-radius: 50%;
+            box-shadow: 0 4px 20px rgba(0, 255, 255, 0.4);
+        }
+
+        /* Pull to refresh indicator */
+        .ptr-indicator {
+            transition: all 0.3s ease;
+        }
+
+        /* Modo oscuro forzado para inputs de fecha */
+        input[type="date"]::-webkit-calendar-picker-indicator {
+            filter: invert(1);
+        }
     </style>
 </head>
 <body class="bg-negro-mate min-h-screen font-urbana">
@@ -177,6 +326,7 @@
             const [password, setPassword] = useState('');
             const [error, setError] = useState('');
             const [recordar, setRecordar] = useState(false);
+            const [isLoading, setIsLoading] = useState(false);
 
             // Verificar si hay sesión guardada
             useEffect(() => {
@@ -188,72 +338,138 @@
 
             const handleSubmit = (e) => {
                 e.preventDefault();
-                if (password === ADMIN_PASSWORD) {
-                    if (recordar) {
-                        localStorage.setItem('elias_admin_session', 'true');
+                setIsLoading(true);
+                
+                // Pequeño delay para UX
+                setTimeout(() => {
+                    if (password === ADMIN_PASSWORD) {
+                        if (recordar) {
+                            localStorage.setItem('elias_admin_session', 'true');
+                        }
+                        onLogin();
+                    } else {
+                        setError('Contraseña incorrecta');
+                        setPassword('');
+                        setIsLoading(false);
                     }
-                    onLogin();
-                } else {
-                    setError('Contraseña incorrecta');
-                    setPassword('');
-                }
+                }, 300);
             };
 
             return (
-                <div className="min-h-screen bg-negro-mate flex items-center justify-center p-4">
-                    <div className="max-w-md w-full bg-gray-900 border border-gray-800 p-8">
-                        <div className="text-center mb-6">
-                            <h1 className="text-3xl font-black text-white mb-2">
+                <div className="min-h-screen bg-negro-mate flex items-center justify-center p-4 sm:p-6">
+                    {/* Background gradient sutil */}
+                    <div className="fixed inset-0 bg-gradient-to-br from-negro-mate via-gray-900 to-negro-mate pointer-events-none"></div>
+                    
+                    <div className="relative max-w-md w-full bg-gray-900/90 border border-gray-800 
+                                    p-6 sm:p-8 rounded-none sm:rounded-lg
+                                    shadow-2xl backdrop-blur-sm animate-slide-up">
+                        {/* Logo/Header */}
+                        <div className="text-center mb-8">
+                            <div className="w-20 h-20 sm:w-24 sm:h-24 mx-auto mb-4 rounded-full 
+                                            bg-gradient-to-br from-cian-electrico/20 to-transparent
+                                            flex items-center justify-center border border-cian-electrico/30">
+                                <Icon name="Scissors" size={36} className="text-cian-electrico" />
+                            </div>
+                            <h1 className="text-2xl sm:text-3xl font-black text-white mb-1">
                                 ELIAS <span className="text-cian-electrico">BARBER</span>
                             </h1>
-                            <h2 className="text-xl text-gray-400">
-                                <Icon name="Lock" size={20} className="inline mr-2" />
-                                Panel Admin
+                            <h2 className="text-base sm:text-lg text-gray-400 flex items-center justify-center gap-2">
+                                <Icon name="Lock" size={18} />
+                                Panel de Administración
                             </h2>
                         </div>
                         
-                        <form onSubmit={handleSubmit}>
-                            <input 
-                                type="password"
-                                value={password}
-                                onChange={(e) => setPassword(e.target.value)}
-                                placeholder="Contraseña"
-                                autoFocus
-                                className="w-full bg-gray-800 border-2 border-gray-700 p-4 text-white mb-4
-                                           focus:outline-none focus:border-cian-electrico"
-                            />
-                            
-                            <label className="flex items-center gap-2 mb-4 text-gray-400 cursor-pointer">
+                        <form onSubmit={handleSubmit} className="space-y-4">
+                            {/* Input de contraseña mejorado */}
+                            <div className="relative">
+                                <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500">
+                                    <Icon name="Key" size={20} />
+                                </div>
                                 <input 
-                                    type="checkbox"
-                                    checked={recordar}
-                                    onChange={(e) => setRecordar(e.target.checked)}
-                                    className="w-4 h-4 accent-cian-electrico"
+                                    type="password"
+                                    value={password}
+                                    onChange={(e) => setPassword(e.target.value)}
+                                    placeholder="Contraseña"
+                                    autoFocus
+                                    disabled={isLoading}
+                                    className="w-full bg-gray-800/80 border-2 border-gray-700 
+                                               pl-12 pr-4 py-4 text-white text-base
+                                               rounded-lg
+                                               focus:outline-none focus:border-cian-electrico
+                                               transition-all duration-200
+                                               disabled:opacity-50"
                                 />
-                                Mantener sesión iniciada
+                            </div>
+                            
+                            {/* Checkbox mejorado */}
+                            <label className="flex items-center gap-3 py-2 text-gray-400 cursor-pointer 
+                                              select-none active:opacity-70 transition-opacity">
+                                <div className="relative">
+                                    <input 
+                                        type="checkbox"
+                                        checked={recordar}
+                                        onChange={(e) => setRecordar(e.target.checked)}
+                                        className="sr-only peer"
+                                    />
+                                    <div className="w-6 h-6 border-2 border-gray-600 rounded 
+                                                    peer-checked:bg-cian-electrico peer-checked:border-cian-electrico
+                                                    transition-all duration-200 flex items-center justify-center">
+                                        {recordar && <Icon name="Check" size={16} className="text-negro-mate" />}
+                                    </div>
+                                </div>
+                                <span className="text-sm sm:text-base">Mantener sesión iniciada</span>
                             </label>
                             
+                            {/* Error message */}
                             {error && (
-                                <p className="text-red-500 text-sm mb-4 flex items-center gap-2">
-                                    <Icon name="AlertCircle" size={16} />
+                                <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-3
+                                                flex items-center gap-2 text-red-400 text-sm animate-slide-up">
+                                    <Icon name="AlertCircle" size={18} />
                                     {error}
-                                </p>
+                                </div>
                             )}
                             
+                            {/* Botón de login */}
                             <button 
                                 type="submit"
-                                className="w-full py-4 bg-cian-electrico text-negro-mate font-bold text-lg
-                                           hover:shadow-cian transition-all"
+                                disabled={isLoading || !password}
+                                className="w-full py-4 bg-cian-electrico text-negro-mate font-bold text-base sm:text-lg
+                                           rounded-lg
+                                           hover:shadow-cian active:scale-[0.98] transition-all duration-200
+                                           disabled:opacity-50 disabled:cursor-not-allowed
+                                           flex items-center justify-center gap-2"
                             >
-                                INGRESAR
+                                {isLoading ? (
+                                    <>
+                                        <div className="w-5 h-5 border-2 border-negro-mate/30 border-t-negro-mate 
+                                                        rounded-full animate-spin"></div>
+                                        Ingresando...
+                                    </>
+                                ) : (
+                                    <>
+                                        <Icon name="LogIn" size={20} />
+                                        INGRESAR
+                                    </>
+                                )}
                             </button>
                         </form>
                         
+                        {/* Separador */}
+                        <div className="flex items-center gap-4 my-6">
+                            <div className="flex-1 h-px bg-gray-700"></div>
+                            <span className="text-gray-500 text-xs">o</span>
+                            <div className="flex-1 h-px bg-gray-700"></div>
+                        </div>
+                        
+                        {/* Link al sitio */}
                         <a 
                             href="index.html"
-                            className="block w-full mt-4 py-3 border border-gray-700 text-gray-400 text-center
-                                       hover:text-white hover:border-gray-500 transition-colors"
+                            className="flex items-center justify-center gap-2 w-full py-3 
+                                       border border-gray-700 text-gray-400 rounded-lg
+                                       hover:text-white hover:border-gray-500 
+                                       active:scale-[0.98] transition-all duration-200"
                         >
+                            <Icon name="ExternalLink" size={18} />
                             Ir al sitio principal
                         </a>
                     </div>
@@ -265,11 +481,17 @@
         // COMPONENTE FILA DE TURNO (MOBILE FRIENDLY)
         // ============================================================
 
-        const TurnoCard = ({ turno, onAceptar, onRechazar, onEliminar }) => {
+        const TurnoCard = ({ turno, onAceptar, onRechazar, onEliminar, index = 0 }) => {
             const estadoClases = {
                 [ESTADOS_TURNO.PENDIENTE]: 'bg-yellow-500/20 text-yellow-400 border-yellow-500',
                 [ESTADOS_TURNO.ACEPTADO]: 'bg-green-500/20 text-green-400 border-green-500',
                 [ESTADOS_TURNO.RECHAZADO]: 'bg-red-500/20 text-red-400 border-red-500'
+            };
+
+            const estadoIconos = {
+                [ESTADOS_TURNO.PENDIENTE]: 'Clock',
+                [ESTADOS_TURNO.ACEPTADO]: 'CheckCircle',
+                [ESTADOS_TURNO.RECHAZADO]: 'XCircle'
             };
 
             const estadoTexto = {
@@ -280,87 +502,141 @@
 
             const estado = turno.estado || ESTADOS_TURNO.PENDIENTE;
 
+            // Formatear fecha para mostrar
+            const formatearFecha = (fecha) => {
+                try {
+                    const [year, month, day] = fecha.split('-');
+                    const date = new Date(year, month - 1, day);
+                    return date.toLocaleDateString('es-AR', { 
+                        weekday: 'short', 
+                        day: 'numeric', 
+                        month: 'short' 
+                    });
+                } catch {
+                    return fecha;
+                }
+            };
+
             return (
-                <div className="bg-gray-900 border border-gray-800 p-4 mb-4">
-                    {/* Header con estado y fecha */}
-                    <div className="flex items-center justify-between mb-3">
-                        <span className={`px-3 py-1 text-xs font-bold border ${estadoClases[estado]}`}>
+                <div 
+                    className="turno-card bg-gray-900/95 border border-gray-800 rounded-xl 
+                               overflow-hidden mb-3 shadow-lg animate-slide-up"
+                    style={{ animationDelay: `${index * 50}ms` }}
+                >
+                    {/* Header con gradiente según estado */}
+                    <div className={`px-4 py-3 flex items-center justify-between
+                                    ${estado === ESTADOS_TURNO.PENDIENTE ? 'bg-gradient-to-r from-yellow-500/10 to-transparent border-b border-yellow-500/20' : ''}
+                                    ${estado === ESTADOS_TURNO.ACEPTADO ? 'bg-gradient-to-r from-green-500/10 to-transparent border-b border-green-500/20' : ''}
+                                    ${estado === ESTADOS_TURNO.RECHAZADO ? 'bg-gradient-to-r from-red-500/10 to-transparent border-b border-red-500/20' : ''}`}>
+                        <span className={`px-3 py-1.5 text-xs font-bold rounded-full border 
+                                         flex items-center gap-1.5 ${estadoClases[estado]}`}>
+                            <Icon name={estadoIconos[estado]} size={14} />
                             {estadoTexto[estado]}
                         </span>
-                        <span className="text-cian-electrico font-bold">
-                            {turno.fecha} - {turno.hora}
-                        </span>
+                        <div className="text-right">
+                            <p className="text-cian-electrico font-bold text-sm">
+                                {formatearFecha(turno.fecha)}
+                            </p>
+                            <p className="text-white font-black text-lg">
+                                {turno.hora} hs
+                            </p>
+                        </div>
                     </div>
                     
-                    {/* Info del cliente */}
-                    <div className="mb-3">
-                        <p className="text-white text-lg font-bold">{turno.nombre}</p>
-                        <p className="text-gray-400">{turno.whatsapp}</p>
-                    </div>
-                    
-                    {/* Servicio y precio */}
-                    <div className="flex items-center justify-between mb-4 p-2 bg-gray-800/50">
-                        <span className="text-gray-300">{turno.servicio?.nombre || 'N/A'}</span>
-                        <span className="text-cian-electrico font-black text-xl">
-                            ${turno.servicio?.precio?.toLocaleString('es-AR') || 'N/A'}
-                        </span>
-                    </div>
-                    
-                    {/* Acciones */}
-                    <div className="grid grid-cols-4 gap-2">
-                        {estado !== ESTADOS_TURNO.ACEPTADO && (
-                            <button 
-                                onClick={() => onAceptar(turno.id)}
-                                className="flex flex-col items-center gap-1 p-3 bg-green-600 hover:bg-green-500 
-                                           text-white transition-colors rounded"
-                            >
-                                <Icon name="Check" size={20} />
-                                <span className="text-xs">Aceptar</span>
-                            </button>
-                        )}
-                        {estado === ESTADOS_TURNO.ACEPTADO && (
-                            <div className="flex flex-col items-center gap-1 p-3 bg-gray-700 text-gray-500 rounded">
-                                <Icon name="Check" size={20} />
-                                <span className="text-xs">Aceptado</span>
+                    {/* Contenido principal */}
+                    <div className="p-4">
+                        {/* Info del cliente */}
+                        <div className="flex items-start gap-3 mb-4">
+                            <div className="w-12 h-12 rounded-full bg-gray-800 flex items-center justify-center
+                                            text-cian-electrico flex-shrink-0">
+                                <Icon name="User" size={24} />
                             </div>
-                        )}
-                        
-                        {estado !== ESTADOS_TURNO.RECHAZADO && (
-                            <button 
-                                onClick={() => onRechazar(turno.id)}
-                                className="flex flex-col items-center gap-1 p-3 bg-red-600 hover:bg-red-500 
-                                           text-white transition-colors rounded"
-                            >
-                                <Icon name="X" size={20} />
-                                <span className="text-xs">Rechazar</span>
-                            </button>
-                        )}
-                        {estado === ESTADOS_TURNO.RECHAZADO && (
-                            <div className="flex flex-col items-center gap-1 p-3 bg-gray-700 text-gray-500 rounded">
-                                <Icon name="X" size={20} />
-                                <span className="text-xs">Rechazado</span>
+                            <div className="flex-1 min-w-0">
+                                <p className="text-white text-lg font-bold truncate">{turno.nombre}</p>
+                                <a href={`tel:${turno.whatsapp}`} 
+                                   className="text-gray-400 text-sm flex items-center gap-1 hover:text-cian-electrico">
+                                    <Icon name="Phone" size={14} />
+                                    {turno.whatsapp}
+                                </a>
                             </div>
-                        )}
+                        </div>
                         
-                        <a 
-                            href={`https://wa.me/54${turno.whatsapp}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="flex flex-col items-center gap-1 p-3 bg-green-700 hover:bg-green-600 
-                                       text-white transition-colors rounded"
-                        >
-                            <Icon name="MessageCircle" size={20} />
-                            <span className="text-xs">WhatsApp</span>
-                        </a>
+                        {/* Servicio y precio */}
+                        <div className="flex items-center justify-between p-3 bg-gray-800/50 rounded-lg mb-4">
+                            <div className="flex items-center gap-2">
+                                <Icon name={turno.servicio?.id === 'domicilio' ? 'Home' : 'Scissors'} 
+                                      size={18} className="text-gray-400" />
+                                <span className="text-gray-300 text-sm">{turno.servicio?.nombre || 'N/A'}</span>
+                            </div>
+                            <span className="text-cian-electrico font-black text-xl">
+                                ${turno.servicio?.precio?.toLocaleString('es-AR') || 'N/A'}
+                            </span>
+                        </div>
                         
-                        <button 
-                            onClick={() => onEliminar(turno.id)}
-                            className="flex flex-col items-center gap-1 p-3 bg-gray-700 hover:bg-gray-600 
-                                       text-white transition-colors rounded"
-                        >
-                            <Icon name="Trash2" size={20} />
-                            <span className="text-xs">Eliminar</span>
-                        </button>
+                        {/* Acciones - Grid responsive */}
+                        <div className="grid grid-cols-4 gap-2">
+                            {estado !== ESTADOS_TURNO.ACEPTADO ? (
+                                <button 
+                                    onClick={() => onAceptar(turno.id)}
+                                    className="flex flex-col items-center justify-center gap-1 p-3 
+                                               bg-green-600 hover:bg-green-500 active:bg-green-700
+                                               text-white transition-all rounded-lg
+                                               active:scale-95"
+                                >
+                                    <Icon name="Check" size={22} />
+                                    <span className="text-[10px] font-medium">Aceptar</span>
+                                </button>
+                            ) : (
+                                <div className="flex flex-col items-center justify-center gap-1 p-3 
+                                                bg-green-900/30 text-green-500/50 rounded-lg">
+                                    <Icon name="CheckCircle" size={22} />
+                                    <span className="text-[10px] font-medium">Aceptado</span>
+                                </div>
+                            )}
+                            
+                            {estado !== ESTADOS_TURNO.RECHAZADO ? (
+                                <button 
+                                    onClick={() => onRechazar(turno.id)}
+                                    className="flex flex-col items-center justify-center gap-1 p-3 
+                                               bg-red-600 hover:bg-red-500 active:bg-red-700
+                                               text-white transition-all rounded-lg
+                                               active:scale-95"
+                                >
+                                    <Icon name="X" size={22} />
+                                    <span className="text-[10px] font-medium">Rechazar</span>
+                                </button>
+                            ) : (
+                                <div className="flex flex-col items-center justify-center gap-1 p-3 
+                                                bg-red-900/30 text-red-500/50 rounded-lg">
+                                    <Icon name="XCircle" size={22} />
+                                    <span className="text-[10px] font-medium">Rechazado</span>
+                                </div>
+                            )}
+                            
+                            <a 
+                                href={`https://wa.me/54${turno.whatsapp}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="flex flex-col items-center justify-center gap-1 p-3 
+                                           bg-emerald-700 hover:bg-emerald-600 active:bg-emerald-800
+                                           text-white transition-all rounded-lg
+                                           active:scale-95"
+                            >
+                                <Icon name="MessageCircle" size={22} />
+                                <span className="text-[10px] font-medium">WhatsApp</span>
+                            </a>
+                            
+                            <button 
+                                onClick={() => onEliminar(turno.id)}
+                                className="flex flex-col items-center justify-center gap-1 p-3 
+                                           bg-gray-700 hover:bg-gray-600 active:bg-gray-800
+                                           text-white transition-all rounded-lg
+                                           active:scale-95"
+                            >
+                                <Icon name="Trash2" size={22} />
+                                <span className="text-[10px] font-medium">Eliminar</span>
+                            </button>
+                        </div>
                     </div>
                 </div>
             );
@@ -452,6 +728,8 @@
             const [filtroEstado, setFiltroEstado] = useState('todos');
             const [filtroFecha, setFiltroFecha] = useState('');
             const [ultimaActualizacion, setUltimaActualizacion] = useState(new Date());
+            const [mostrarFiltros, setMostrarFiltros] = useState(false);
+            const [refreshing, setRefreshing] = useState(false);
 
             // Cargar turnos desde Firebase
             useEffect(() => {
@@ -546,125 +824,302 @@
                 onLogout();
             };
 
+            // Función para refrescar manualmente
+            const handleRefresh = useCallback(() => {
+                setRefreshing(true);
+                setUltimaActualizacion(new Date());
+                setTimeout(() => setRefreshing(false), 1000);
+            }, []);
+
             return (
-                <div className="min-h-screen bg-negro-mate">
-                    {/* Header del Admin */}
-                    <header className="bg-gray-900 border-b border-gray-800 p-4 sticky top-0 z-10">
-                        <div className="max-w-7xl mx-auto flex items-center justify-between">
-                            <div>
-                                <h1 className="text-xl md:text-2xl font-black text-white">
-                                    <Icon name="Settings" size={24} className="inline mr-2" />
-                                    ELIAS <span className="text-cian-electrico">ADMIN</span>
-                                </h1>
-                                <p className="text-xs text-gray-500">
-                                    Actualizado: {ultimaActualizacion.toLocaleTimeString('es-AR')}
-                                </p>
-                            </div>
-                            <div className="flex items-center gap-2">
-                                <a 
-                                    href="index.html"
-                                    className="hidden md:flex items-center gap-2 px-4 py-2 text-gray-400
-                                               hover:text-cian-electrico transition-colors"
-                                >
-                                    <Icon name="ExternalLink" size={18} />
-                                    Ver sitio
-                                </a>
-                                <button 
-                                    onClick={handleLogout}
-                                    className="flex items-center gap-2 px-4 py-2 border border-gray-700 text-gray-400
-                                               hover:text-white hover:border-gray-500 transition-colors"
-                                >
-                                    <Icon name="LogOut" size={18} />
-                                    <span className="hidden md:inline">Salir</span>
-                                </button>
+                <div className="min-h-screen bg-negro-mate pb-20 md:pb-4">
+                    {/* Header del Admin - Mejorado para móvil */}
+                    <header className="mobile-header bg-gray-900/95 border-b border-gray-800 
+                                       sticky top-0 z-30 safe-area-top">
+                        <div className="max-w-7xl mx-auto px-4 py-3 md:py-4">
+                            <div className="flex items-center justify-between">
+                                {/* Logo y título */}
+                                <div className="flex items-center gap-3">
+                                    <div className="w-10 h-10 md:w-12 md:h-12 rounded-lg bg-cian-electrico/10 
+                                                    flex items-center justify-center border border-cian-electrico/30">
+                                        <Icon name="Scissors" size={20} className="text-cian-electrico" />
+                                    </div>
+                                    <div>
+                                        <h1 className="text-lg md:text-2xl font-black text-white leading-tight">
+                                            ELIAS <span className="text-cian-electrico">ADMIN</span>
+                                        </h1>
+                                        <p className="text-[10px] md:text-xs text-gray-500 flex items-center gap-1">
+                                            <span className={`w-2 h-2 rounded-full ${refreshing ? 'bg-cian-electrico animate-pulse' : 'bg-green-500'}`}></span>
+                                            {ultimaActualizacion.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}
+                                        </p>
+                                    </div>
+                                </div>
+                                
+                                {/* Acciones del header */}
+                                <div className="flex items-center gap-2">
+                                    {/* Botón refresh - solo móvil */}
+                                    <button 
+                                        onClick={handleRefresh}
+                                        disabled={refreshing}
+                                        className="md:hidden p-2.5 rounded-lg bg-gray-800 text-gray-400
+                                                   hover:text-cian-electrico active:scale-95 transition-all"
+                                    >
+                                        <Icon name="RefreshCw" size={20} className={refreshing ? 'animate-spin' : ''} />
+                                    </button>
+                                    
+                                    {/* Botón filtros - solo móvil */}
+                                    <button 
+                                        onClick={() => setMostrarFiltros(!mostrarFiltros)}
+                                        className={`md:hidden p-2.5 rounded-lg transition-all active:scale-95
+                                                   ${mostrarFiltros || filtroEstado !== 'todos' || filtroFecha 
+                                                     ? 'bg-cian-electrico text-negro-mate' 
+                                                     : 'bg-gray-800 text-gray-400'}`}
+                                    >
+                                        <Icon name="SlidersHorizontal" size={20} />
+                                    </button>
+                                    
+                                    {/* Link ver sitio - solo desktop */}
+                                    <a 
+                                        href="index.html"
+                                        className="hidden md:flex items-center gap-2 px-4 py-2 rounded-lg
+                                                   text-gray-400 hover:text-cian-electrico hover:bg-gray-800
+                                                   transition-all"
+                                    >
+                                        <Icon name="ExternalLink" size={18} />
+                                        Ver sitio
+                                    </a>
+                                    
+                                    {/* Botón logout */}
+                                    <button 
+                                        onClick={handleLogout}
+                                        className="flex items-center gap-2 px-3 md:px-4 py-2.5 rounded-lg
+                                                   border border-gray-700 text-gray-400
+                                                   hover:text-white hover:border-gray-500 
+                                                   active:scale-95 transition-all"
+                                    >
+                                        <Icon name="LogOut" size={18} />
+                                        <span className="hidden md:inline">Salir</span>
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     </header>
 
-                    <main className="max-w-7xl mx-auto p-4">
-                        {/* Estadísticas - Grid móvil optimizado */}
-                        <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-6">
-                            <div className="bg-gray-900 border border-gray-800 p-3 md:p-4">
-                                <p className="text-gray-400 text-xs md:text-sm">Total</p>
-                                <p className="text-2xl md:text-3xl font-black text-white">{stats.total}</p>
+                    <main className="max-w-7xl mx-auto px-3 md:px-4 py-4">
+                        {/* Estadísticas - Scroll horizontal en móvil, grid en desktop */}
+                        <div className="mb-4 md:mb-6">
+                            {/* Móvil: Scroll horizontal */}
+                            <div className="md:hidden stats-scroll -mx-3 px-3">
+                                <div className="bg-gray-900/90 border border-gray-700 rounded-xl p-3 min-w-[110px]">
+                                    <div className="flex items-center gap-2 mb-1">
+                                        <Icon name="Calendar" size={16} className="text-gray-400" />
+                                        <p className="text-gray-400 text-xs">Total</p>
+                                    </div>
+                                    <p className="text-2xl font-black text-white">{stats.total}</p>
+                                </div>
+                                <div className="bg-gray-900/90 border border-yellow-500/30 rounded-xl p-3 min-w-[110px]">
+                                    <div className="flex items-center gap-2 mb-1">
+                                        <Icon name="Clock" size={16} className="text-yellow-400" />
+                                        <p className="text-yellow-400 text-xs">Pendientes</p>
+                                    </div>
+                                    <p className="text-2xl font-black text-yellow-400">{stats.pendientes}</p>
+                                </div>
+                                <div className="bg-gray-900/90 border border-green-500/30 rounded-xl p-3 min-w-[110px]">
+                                    <div className="flex items-center gap-2 mb-1">
+                                        <Icon name="CheckCircle" size={16} className="text-green-400" />
+                                        <p className="text-green-400 text-xs">Aceptados</p>
+                                    </div>
+                                    <p className="text-2xl font-black text-green-400">{stats.aceptados}</p>
+                                </div>
+                                <div className="bg-gray-900/90 border border-red-500/30 rounded-xl p-3 min-w-[110px]">
+                                    <div className="flex items-center gap-2 mb-1">
+                                        <Icon name="XCircle" size={16} className="text-red-400" />
+                                        <p className="text-red-400 text-xs">Rechazados</p>
+                                    </div>
+                                    <p className="text-2xl font-black text-red-400">{stats.rechazados}</p>
+                                </div>
+                                <div className="bg-gray-900/90 border border-cian-electrico/30 rounded-xl p-3 min-w-[130px]">
+                                    <div className="flex items-center gap-2 mb-1">
+                                        <Icon name="DollarSign" size={16} className="text-cian-electrico" />
+                                        <p className="text-cian-electrico text-xs">Ingresos</p>
+                                    </div>
+                                    <p className="text-xl font-black text-cian-electrico">
+                                        ${stats.ingresosPotenciales.toLocaleString('es-AR')}
+                                    </p>
+                                </div>
                             </div>
-                            <div className="bg-gray-900 border border-yellow-500/30 p-3 md:p-4">
-                                <p className="text-yellow-400 text-xs md:text-sm">Pendientes</p>
-                                <p className="text-2xl md:text-3xl font-black text-yellow-400">{stats.pendientes}</p>
-                            </div>
-                            <div className="bg-gray-900 border border-green-500/30 p-3 md:p-4">
-                                <p className="text-green-400 text-xs md:text-sm">Aceptados</p>
-                                <p className="text-2xl md:text-3xl font-black text-green-400">{stats.aceptados}</p>
-                            </div>
-                            <div className="bg-gray-900 border border-red-500/30 p-3 md:p-4">
-                                <p className="text-red-400 text-xs md:text-sm">Rechazados</p>
-                                <p className="text-2xl md:text-3xl font-black text-red-400">{stats.rechazados}</p>
-                            </div>
-                            <div className="bg-gray-900 border border-cian-electrico/30 p-3 md:p-4 col-span-2 md:col-span-1">
-                                <p className="text-cian-electrico text-xs md:text-sm">Ingresos</p>
-                                <p className="text-xl md:text-2xl font-black text-cian-electrico">
-                                    ${stats.ingresosPotenciales.toLocaleString('es-AR')}
-                                </p>
+                            
+                            {/* Desktop: Grid */}
+                            <div className="hidden md:grid grid-cols-5 gap-3">
+                                <div className="bg-gray-900 border border-gray-800 rounded-xl p-4 hover:border-gray-700 transition-colors">
+                                    <div className="flex items-center gap-2 mb-2">
+                                        <Icon name="Calendar" size={18} className="text-gray-400" />
+                                        <p className="text-gray-400 text-sm">Total</p>
+                                    </div>
+                                    <p className="text-3xl font-black text-white">{stats.total}</p>
+                                </div>
+                                <div className="bg-gray-900 border border-yellow-500/30 rounded-xl p-4 hover:border-yellow-500/50 transition-colors">
+                                    <div className="flex items-center gap-2 mb-2">
+                                        <Icon name="Clock" size={18} className="text-yellow-400" />
+                                        <p className="text-yellow-400 text-sm">Pendientes</p>
+                                    </div>
+                                    <p className="text-3xl font-black text-yellow-400">{stats.pendientes}</p>
+                                </div>
+                                <div className="bg-gray-900 border border-green-500/30 rounded-xl p-4 hover:border-green-500/50 transition-colors">
+                                    <div className="flex items-center gap-2 mb-2">
+                                        <Icon name="CheckCircle" size={18} className="text-green-400" />
+                                        <p className="text-green-400 text-sm">Aceptados</p>
+                                    </div>
+                                    <p className="text-3xl font-black text-green-400">{stats.aceptados}</p>
+                                </div>
+                                <div className="bg-gray-900 border border-red-500/30 rounded-xl p-4 hover:border-red-500/50 transition-colors">
+                                    <div className="flex items-center gap-2 mb-2">
+                                        <Icon name="XCircle" size={18} className="text-red-400" />
+                                        <p className="text-red-400 text-sm">Rechazados</p>
+                                    </div>
+                                    <p className="text-3xl font-black text-red-400">{stats.rechazados}</p>
+                                </div>
+                                <div className="bg-gray-900 border border-cian-electrico/30 rounded-xl p-4 hover:border-cian-electrico/50 transition-colors">
+                                    <div className="flex items-center gap-2 mb-2">
+                                        <Icon name="DollarSign" size={18} className="text-cian-electrico" />
+                                        <p className="text-cian-electrico text-sm">Ingresos</p>
+                                    </div>
+                                    <p className="text-2xl font-black text-cian-electrico">
+                                        ${stats.ingresosPotenciales.toLocaleString('es-AR')}
+                                    </p>
+                                </div>
                             </div>
                         </div>
 
-                        {/* Filtros */}
-                        <div className="flex flex-wrap gap-3 mb-6">
-                            <div className="flex-1 min-w-[140px]">
-                                <label className="block text-gray-400 text-xs mb-1">Estado</label>
-                                <select 
-                                    value={filtroEstado}
-                                    onChange={(e) => setFiltroEstado(e.target.value)}
-                                    className="w-full bg-gray-900 border border-gray-700 text-white p-2 text-sm
-                                               focus:outline-none focus:border-cian-electrico"
-                                >
-                                    <option value="todos">Todos</option>
-                                    <option value={ESTADOS_TURNO.PENDIENTE}>Pendientes</option>
-                                    <option value={ESTADOS_TURNO.ACEPTADO}>Aceptados</option>
-                                    <option value={ESTADOS_TURNO.RECHAZADO}>Rechazados</option>
-                                </select>
-                            </div>
-                            <div className="flex-1 min-w-[140px]">
-                                <label className="block text-gray-400 text-xs mb-1">Fecha</label>
-                                <input 
-                                    type="date"
-                                    value={filtroFecha}
-                                    onChange={(e) => setFiltroFecha(e.target.value)}
-                                    className="w-full bg-gray-900 border border-gray-700 text-white p-2 text-sm
-                                               focus:outline-none focus:border-cian-electrico"
-                                />
-                            </div>
-                            {(filtroEstado !== 'todos' || filtroFecha) && (
-                                <div className="flex items-end">
-                                    <button 
-                                        onClick={() => { setFiltroEstado('todos'); setFiltroFecha(''); }}
-                                        className="px-4 py-2 text-sm text-cian-electrico hover:text-white transition-colors"
-                                    >
-                                        Limpiar
-                                    </button>
+                        {/* Filtros - Colapsable en móvil */}
+                        <div className={`mb-4 md:mb-6 overflow-hidden transition-all duration-300 ease-out
+                                        ${mostrarFiltros ? 'max-h-40 opacity-100' : 'max-h-0 md:max-h-40 opacity-0 md:opacity-100'}`}>
+                            <div className="bg-gray-900/80 md:bg-transparent rounded-xl p-3 md:p-0 
+                                           border border-gray-800 md:border-0">
+                                <div className="flex flex-col sm:flex-row gap-3">
+                                    <div className="flex-1">
+                                        <label className="block text-gray-400 text-xs mb-1.5 font-medium">Estado</label>
+                                        <select 
+                                            value={filtroEstado}
+                                            onChange={(e) => setFiltroEstado(e.target.value)}
+                                            className="w-full bg-gray-800 border border-gray-700 text-white 
+                                                       p-3 text-sm rounded-lg
+                                                       focus:outline-none focus:border-cian-electrico
+                                                       transition-colors"
+                                        >
+                                            <option value="todos">Todos los estados</option>
+                                            <option value={ESTADOS_TURNO.PENDIENTE}>🟡 Pendientes</option>
+                                            <option value={ESTADOS_TURNO.ACEPTADO}>🟢 Aceptados</option>
+                                            <option value={ESTADOS_TURNO.RECHAZADO}>🔴 Rechazados</option>
+                                        </select>
+                                    </div>
+                                    <div className="flex-1">
+                                        <label className="block text-gray-400 text-xs mb-1.5 font-medium">Fecha</label>
+                                        <input 
+                                            type="date"
+                                            value={filtroFecha}
+                                            onChange={(e) => setFiltroFecha(e.target.value)}
+                                            className="w-full bg-gray-800 border border-gray-700 text-white 
+                                                       p-3 text-sm rounded-lg
+                                                       focus:outline-none focus:border-cian-electrico
+                                                       transition-colors"
+                                        />
+                                    </div>
+                                    {(filtroEstado !== 'todos' || filtroFecha) && (
+                                        <div className="flex items-end">
+                                            <button 
+                                                onClick={() => { setFiltroEstado('todos'); setFiltroFecha(''); }}
+                                                className="w-full sm:w-auto px-4 py-3 text-sm rounded-lg
+                                                           text-cian-electrico bg-cian-electrico/10
+                                                           hover:bg-cian-electrico/20 active:scale-95
+                                                           transition-all flex items-center justify-center gap-2"
+                                            >
+                                                <Icon name="X" size={16} />
+                                                Limpiar filtros
+                                            </button>
+                                        </div>
+                                    )}
                                 </div>
-                            )}
+                            </div>
+                        </div>
+                        
+                        {/* Indicador de filtros activos - solo móvil */}
+                        {!mostrarFiltros && (filtroEstado !== 'todos' || filtroFecha) && (
+                            <div className="md:hidden mb-3 flex items-center gap-2 text-xs">
+                                <span className="text-gray-400">Filtros activos:</span>
+                                {filtroEstado !== 'todos' && (
+                                    <span className="px-2 py-1 bg-cian-electrico/20 text-cian-electrico rounded-full">
+                                        {filtroEstado}
+                                    </span>
+                                )}
+                                {filtroFecha && (
+                                    <span className="px-2 py-1 bg-cian-electrico/20 text-cian-electrico rounded-full">
+                                        {filtroFecha}
+                                    </span>
+                                )}
+                            </div>
+                        )}
+
+                        {/* Contador de resultados */}
+                        <div className="flex items-center justify-between mb-3">
+                            <p className="text-gray-400 text-sm">
+                                {turnosFiltrados.length} {turnosFiltrados.length === 1 ? 'turno' : 'turnos'}
+                                {filtroEstado !== 'todos' || filtroFecha ? ' (filtrado)' : ''}
+                            </p>
+                            {/* Botón refresh - solo desktop */}
+                            <button 
+                                onClick={handleRefresh}
+                                disabled={refreshing}
+                                className="hidden md:flex items-center gap-2 text-sm text-gray-400 
+                                           hover:text-cian-electrico transition-colors"
+                            >
+                                <Icon name="RefreshCw" size={16} className={refreshing ? 'animate-spin' : ''} />
+                                Actualizar
+                            </button>
                         </div>
 
                         {/* Lista de turnos - Móvil: Cards, Desktop: Tabla */}
                         {loading ? (
-                            <div className="bg-gray-900 border border-gray-800 p-8 text-center">
-                                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-cian-electrico mx-auto mb-4"></div>
-                                <p className="text-gray-400">Cargando turnos...</p>
+                            <div className="bg-gray-900 border border-gray-800 rounded-xl p-8 md:p-12 text-center">
+                                <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-cian-electrico/10 
+                                                flex items-center justify-center">
+                                    <div className="animate-spin rounded-full h-8 w-8 border-2 
+                                                    border-cian-electrico/30 border-t-cian-electrico"></div>
+                                </div>
+                                <p className="text-gray-400 font-medium">Cargando turnos...</p>
+                                <p className="text-gray-600 text-sm mt-1">Conectando con Firebase</p>
                             </div>
                         ) : turnosFiltrados.length === 0 ? (
-                            <div className="bg-gray-900 border border-gray-800 p-8 text-center">
-                                <Icon name="Calendar" size={48} className="mx-auto mb-4 text-gray-600" />
-                                <p className="text-gray-400">No hay turnos para mostrar</p>
+                            <div className="bg-gray-900 border border-gray-800 rounded-xl p-8 md:p-12 text-center">
+                                <div className="w-20 h-20 mx-auto mb-4 rounded-full bg-gray-800 
+                                                flex items-center justify-center">
+                                    <Icon name="CalendarX" size={40} className="text-gray-600" />
+                                </div>
+                                <p className="text-gray-300 font-medium text-lg">No hay turnos</p>
+                                <p className="text-gray-500 text-sm mt-1">
+                                    {filtroEstado !== 'todos' || filtroFecha 
+                                        ? 'Probá cambiando los filtros' 
+                                        : 'Los turnos aparecerán aquí cuando los clientes reserven'}
+                                </p>
+                                {(filtroEstado !== 'todos' || filtroFecha) && (
+                                    <button 
+                                        onClick={() => { setFiltroEstado('todos'); setFiltroFecha(''); }}
+                                        className="mt-4 px-4 py-2 bg-cian-electrico/10 text-cian-electrico 
+                                                   rounded-lg text-sm hover:bg-cian-electrico/20 transition-colors"
+                                    >
+                                        Limpiar filtros
+                                    </button>
+                                )}
                             </div>
                         ) : (
                             <>
                                 {/* Vista móvil - Cards */}
-                                <div className="md:hidden">
-                                    {turnosFiltrados.map(turno => (
+                                <div className="md:hidden space-y-1">
+                                    {turnosFiltrados.map((turno, index) => (
                                         <TurnoCard 
                                             key={turno.id}
                                             turno={turno}
+                                            index={index}
                                             onAceptar={(id) => actualizarEstado(id, ESTADOS_TURNO.ACEPTADO)}
                                             onRechazar={(id) => actualizarEstado(id, ESTADOS_TURNO.RECHAZADO)}
                                             onEliminar={eliminarTurno}
@@ -673,43 +1128,108 @@
                                 </div>
 
                                 {/* Vista desktop - Tabla */}
-                                <div className="hidden md:block bg-gray-900 border border-gray-800 overflow-x-auto">
-                                    <table className="w-full">
-                                        <thead className="bg-gray-800">
-                                            <tr>
-                                                <th className="p-4 text-left text-gray-400 font-bold">ESTADO</th>
-                                                <th className="p-4 text-left text-gray-400 font-bold">CLIENTE</th>
-                                                <th className="p-4 text-left text-gray-400 font-bold">WHATSAPP</th>
-                                                <th className="p-4 text-left text-gray-400 font-bold">SERVICIO</th>
-                                                <th className="p-4 text-left text-gray-400 font-bold">PRECIO</th>
-                                                <th className="p-4 text-left text-gray-400 font-bold">FECHA</th>
-                                                <th className="p-4 text-left text-gray-400 font-bold">HORA</th>
-                                                <th className="p-4 text-left text-gray-400 font-bold">ACCIONES</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {turnosFiltrados.map(turno => (
-                                                <TurnoRow 
-                                                    key={turno.id}
-                                                    turno={turno}
-                                                    onAceptar={(id) => actualizarEstado(id, ESTADOS_TURNO.ACEPTADO)}
-                                                    onRechazar={(id) => actualizarEstado(id, ESTADOS_TURNO.RECHAZADO)}
-                                                    onEliminar={eliminarTurno}
-                                                />
-                                            ))}
-                                        </tbody>
-                                    </table>
+                                <div className="hidden md:block bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
+                                    <div className="overflow-x-auto">
+                                        <table className="w-full">
+                                            <thead className="bg-gray-800/80">
+                                                <tr>
+                                                    <th className="p-4 text-left text-gray-400 font-bold text-sm">ESTADO</th>
+                                                    <th className="p-4 text-left text-gray-400 font-bold text-sm">CLIENTE</th>
+                                                    <th className="p-4 text-left text-gray-400 font-bold text-sm">WHATSAPP</th>
+                                                    <th className="p-4 text-left text-gray-400 font-bold text-sm">SERVICIO</th>
+                                                    <th className="p-4 text-left text-gray-400 font-bold text-sm">PRECIO</th>
+                                                    <th className="p-4 text-left text-gray-400 font-bold text-sm">FECHA</th>
+                                                    <th className="p-4 text-left text-gray-400 font-bold text-sm">HORA</th>
+                                                    <th className="p-4 text-left text-gray-400 font-bold text-sm">ACCIONES</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-gray-800">
+                                                {turnosFiltrados.map(turno => (
+                                                    <TurnoRow 
+                                                        key={turno.id}
+                                                        turno={turno}
+                                                        onAceptar={(id) => actualizarEstado(id, ESTADOS_TURNO.ACEPTADO)}
+                                                        onRechazar={(id) => actualizarEstado(id, ESTADOS_TURNO.RECHAZADO)}
+                                                        onEliminar={eliminarTurno}
+                                                    />
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
                                 </div>
                             </>
                         )}
 
-                        {/* Footer con info */}
-                        <div className="mt-6 p-4 bg-gray-900/50 border border-gray-800 text-center">
-                            <p className="text-gray-500 text-sm">
-                                Los turnos se actualizan en tiempo real
-                            </p>
+                        {/* Footer con info - Mejorado */}
+                        <div className="mt-6 p-4 bg-gray-900/50 border border-gray-800 rounded-xl">
+                            <div className="flex flex-col sm:flex-row items-center justify-center gap-2 text-center">
+                                <div className="flex items-center gap-2">
+                                    <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span>
+                                    <p className="text-gray-400 text-sm">
+                                        Sincronización en tiempo real activa
+                                    </p>
+                                </div>
+                            </div>
                         </div>
                     </main>
+
+                    {/* Bottom Navigation - Solo móvil */}
+                    <nav className="bottom-nav md:hidden glass-effect border-t border-gray-800">
+                        <div className="flex items-center justify-around py-2">
+                            <a 
+                                href="index.html"
+                                className="flex flex-col items-center gap-1 p-2 text-gray-400 
+                                           hover:text-cian-electrico transition-colors"
+                            >
+                                <Icon name="Home" size={22} />
+                                <span className="text-[10px]">Sitio</span>
+                            </a>
+                            <button 
+                                onClick={() => setFiltroEstado(ESTADOS_TURNO.PENDIENTE)}
+                                className={`flex flex-col items-center gap-1 p-2 transition-colors
+                                           ${filtroEstado === ESTADOS_TURNO.PENDIENTE 
+                                             ? 'text-yellow-400' : 'text-gray-400 hover:text-yellow-400'}`}
+                            >
+                                <div className="relative">
+                                    <Icon name="Clock" size={22} />
+                                    {stats.pendientes > 0 && (
+                                        <span className="absolute -top-1 -right-1 w-4 h-4 bg-yellow-500 
+                                                         rounded-full text-[10px] font-bold text-negro-mate
+                                                         flex items-center justify-center">
+                                            {stats.pendientes}
+                                        </span>
+                                    )}
+                                </div>
+                                <span className="text-[10px]">Pendientes</span>
+                            </button>
+                            <button 
+                                onClick={() => setFiltroEstado('todos')}
+                                className={`flex flex-col items-center gap-1 p-2 transition-colors
+                                           ${filtroEstado === 'todos' 
+                                             ? 'text-cian-electrico' : 'text-gray-400 hover:text-cian-electrico'}`}
+                            >
+                                <Icon name="LayoutGrid" size={22} />
+                                <span className="text-[10px]">Todos</span>
+                            </button>
+                            <button 
+                                onClick={() => setFiltroEstado(ESTADOS_TURNO.ACEPTADO)}
+                                className={`flex flex-col items-center gap-1 p-2 transition-colors
+                                           ${filtroEstado === ESTADOS_TURNO.ACEPTADO 
+                                             ? 'text-green-400' : 'text-gray-400 hover:text-green-400'}`}
+                            >
+                                <Icon name="CheckCircle" size={22} />
+                                <span className="text-[10px]">Aceptados</span>
+                            </button>
+                            <button 
+                                onClick={handleLogout}
+                                className="flex flex-col items-center gap-1 p-2 text-gray-400 
+                                           hover:text-red-400 transition-colors"
+                            >
+                                <Icon name="LogOut" size={22} />
+                                <span className="text-[10px]">Salir</span>
+                            </button>
+                        </div>
+                    </nav>
                 </div>
             );
         };
