@@ -369,6 +369,45 @@
             return fecha.toLocaleDateString('es-AR', opciones);
         }
 
+        /**
+         * Obtiene los turnos ocupados (aceptados) para una fecha específica
+         * 
+         * @param {string} fecha - Fecha en formato YYYY-MM-DD
+         * @returns {Promise<Array>} Array de horarios ocupados
+         */
+        async function obtenerTurnosOcupados(fecha) {
+            if (!db) return [];
+            
+            try {
+                const snapshot = await db.collection(APPOINTMENTS_PATH)
+                    .where('fecha', '==', fecha)
+                    .where('estado', '==', ESTADOS_TURNO.ACEPTADO)
+                    .get();
+                
+                return snapshot.docs.map(doc => doc.data().hora);
+            } catch (error) {
+                console.error('Error al obtener turnos ocupados:', error);
+                return [];
+            }
+        }
+
+        /**
+         * Verifica si un día tiene todos los turnos ocupados
+         * 
+         * @param {string} fecha - Fecha en formato YYYY-MM-DD
+         * @returns {Promise<boolean>} true si el día está lleno
+         */
+        async function verificarDiaLleno(fecha) {
+            const fechaObj = new Date(fecha + 'T00:00:00');
+            const horariosPosibles = generarHorariosDisponibles(fechaObj);
+            const horariosValidos = horariosPosibles.filter(h => h.disponible);
+            
+            if (horariosValidos.length === 0) return true;
+            
+            const turnosOcupados = await obtenerTurnosOcupados(fecha);
+            return turnosOcupados.length >= horariosValidos.length;
+        }
+
         // ============================================================
         // COMPONENTES DE ICONOS (usando Lucide)
         // ============================================================
@@ -521,24 +560,38 @@
         /**
          * Componente Selector de Fecha
          * Input de tipo date con estilos personalizados
+         * Muestra indicador de carga y días llenos
          */
-        const SelectorFecha = ({ fecha, onChange, error }) => (
+        const SelectorFecha = ({ fecha, onChange, error, cargando, diaLleno }) => (
             <div className="mb-6">
                 <label className="block text-gray-300 font-bold mb-2">
                     <Icon name="Calendar" size={20} className="inline mr-2" />
                     Fecha del turno
                 </label>
-                <input 
-                    type="date"
-                    value={fecha}
-                    onChange={(e) => onChange(e.target.value)}
-                    min={new Date().toISOString().split('T')[0]}
-                    className={`
-                        w-full bg-gray-900 border-2 p-4 text-white text-lg
-                        focus:outline-none focus:border-cian-electrico transition-colors
-                        ${error ? 'border-red-500' : 'border-gray-700'}
-                    `}
-                />
+                <div className="relative">
+                    <input 
+                        type="date"
+                        value={fecha}
+                        onChange={(e) => onChange(e.target.value)}
+                        min={new Date().toISOString().split('T')[0]}
+                        className={`
+                            w-full bg-gray-900 border-2 p-4 text-white text-lg
+                            focus:outline-none focus:border-cian-electrico transition-colors
+                            ${error ? 'border-red-500' : 'border-gray-700'}
+                        `}
+                    />
+                    {cargando && (
+                        <div className="absolute right-4 top-1/2 -translate-y-1/2">
+                            <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-cian-electrico"></div>
+                        </div>
+                    )}
+                </div>
+                {diaLleno && (
+                    <p className="text-yellow-500 text-sm mt-2 flex items-center gap-2">
+                        <Icon name="AlertTriangle" size={16} />
+                        Este día está completo. Elegí otra fecha.
+                    </p>
+                )}
                 {error && (
                     <p className="text-red-500 text-sm mt-2 flex items-center gap-2">
                         <Icon name="AlertCircle" size={16} />
@@ -551,12 +604,18 @@
         /**
          * Componente Selector de Hora
          * Grilla de botones con horarios disponibles
+         * Muestra horarios ocupados como bloqueados
          */
-        const SelectorHora = ({ horarios, horaSeleccionada, onChange, error }) => (
+        const SelectorHora = ({ horarios, horaSeleccionada, onChange, error, horariosOcupados = [], cargando }) => (
             <div className="mb-6">
                 <label className="block text-gray-300 font-bold mb-2">
                     <Icon name="Clock" size={20} className="inline mr-2" />
                     Horario
+                    {cargando && (
+                        <span className="ml-2 inline-flex items-center">
+                            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-cian-electrico"></div>
+                        </span>
+                    )}
                 </label>
                 
                 {horarios.length === 0 ? (
@@ -564,27 +623,47 @@
                         <p className="text-gray-400">Seleccioná primero una fecha para ver los horarios disponibles</p>
                     </div>
                 ) : (
-                    <div className="grid grid-cols-3 md:grid-cols-4 gap-2">
-                        {horarios.map(horario => (
-                            <button
-                                key={horario.hora}
-                                onClick={() => horario.disponible && onChange(horario.hora)}
-                                disabled={!horario.disponible}
-                                title={!horario.disponible ? horario.mensaje : ''}
-                                className={`
-                                    p-3 text-center font-bold transition-all duration-200
-                                    ${!horario.disponible 
-                                        ? 'bg-gray-800 text-gray-600 cursor-not-allowed line-through' 
-                                        : horaSeleccionada === horario.hora
-                                            ? 'bg-cian-electrico text-negro-mate shadow-cian'
-                                            : 'bg-gray-900 text-white border border-gray-700 hover:border-cian-electrico'
-                                    }
-                                `}
-                            >
-                                {horario.hora}
-                            </button>
-                        ))}
-                    </div>
+                    <>
+                        <div className="grid grid-cols-3 md:grid-cols-4 gap-2">
+                            {horarios.map(horario => {
+                                const estaOcupado = horariosOcupados.includes(horario.hora);
+                                const noDisponible = !horario.disponible || estaOcupado;
+                                const mensaje = estaOcupado ? 'Horario ya reservado' : horario.mensaje;
+                                
+                                return (
+                                    <button
+                                        key={horario.hora}
+                                        type="button"
+                                        onClick={() => !noDisponible && onChange(horario.hora)}
+                                        disabled={noDisponible}
+                                        title={noDisponible ? mensaje : 'Disponible'}
+                                        className={`
+                                            p-3 text-center font-bold transition-all duration-200 relative
+                                            ${noDisponible 
+                                                ? estaOcupado
+                                                    ? 'bg-red-900/30 text-red-400/50 cursor-not-allowed line-through border border-red-900/50' 
+                                                    : 'bg-gray-800 text-gray-600 cursor-not-allowed line-through'
+                                                : horaSeleccionada === horario.hora
+                                                    ? 'bg-cian-electrico text-negro-mate shadow-cian'
+                                                    : 'bg-gray-900 text-white border border-gray-700 hover:border-cian-electrico'
+                                            }
+                                        `}
+                                    >
+                                        {horario.hora}
+                                        {estaOcupado && (
+                                            <span className="absolute -top-1 -right-1 w-3 h-3 bg-red-500 rounded-full"></span>
+                                        )}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                        {horariosOcupados.length > 0 && (
+                            <p className="text-gray-500 text-xs mt-2 flex items-center gap-1">
+                                <span className="w-2 h-2 bg-red-500 rounded-full inline-block"></span>
+                                Los horarios en rojo ya están reservados
+                            </p>
+                        )}
+                    </>
                 )}
                 
                 {error && (
@@ -641,12 +720,44 @@
             // Estados de error
             const [errores, setErrores] = useState({});
             
+            // Estados para horarios ocupados
+            const [horariosOcupados, setHorariosOcupados] = useState([]);
+            const [cargandoHorarios, setCargandoHorarios] = useState(false);
+            const [diaLleno, setDiaLleno] = useState(false);
+            
             // Generar horarios cuando cambia la fecha
             const horariosDisponibles = useMemo(() => {
                 if (!fecha) return [];
                 const fechaObj = new Date(fecha + 'T00:00:00');
                 return generarHorariosDisponibles(fechaObj);
             }, [fecha]);
+            
+            // Cargar horarios ocupados cuando cambia la fecha
+            useEffect(() => {
+                if (!fecha) {
+                    setHorariosOcupados([]);
+                    setDiaLleno(false);
+                    return;
+                }
+                
+                const cargarHorariosOcupados = async () => {
+                    setCargandoHorarios(true);
+                    try {
+                        const ocupados = await obtenerTurnosOcupados(fecha);
+                        setHorariosOcupados(ocupados);
+                        
+                        // Verificar si el día está lleno
+                        const horariosValidos = horariosDisponibles.filter(h => h.disponible);
+                        setDiaLleno(ocupados.length >= horariosValidos.length && horariosValidos.length > 0);
+                    } catch (error) {
+                        console.error('Error cargando horarios:', error);
+                    } finally {
+                        setCargandoHorarios(false);
+                    }
+                };
+                
+                cargarHorariosOcupados();
+            }, [fecha, horariosDisponibles]);
 
             // Validar formulario
             const validarFormulario = () => {
@@ -684,6 +795,16 @@
                     if (!validacionHorario.esValido) {
                         nuevosErrores.hora = validacionHorario.mensaje;
                     }
+                    
+                    // Validar que el horario no esté ocupado
+                    if (horariosOcupados.includes(hora)) {
+                        nuevosErrores.hora = 'Este horario ya está reservado. Elegí otro.';
+                    }
+                }
+                
+                // Validar que el día no esté lleno
+                if (diaLleno) {
+                    nuevosErrores.fecha = 'Este día está completo. Elegí otra fecha.';
                 }
                 
                 setErrores(nuevosErrores);
@@ -764,6 +885,8 @@
                                 fecha={fecha}
                                 onChange={setFecha}
                                 error={errores.fecha}
+                                cargando={cargandoHorarios}
+                                diaLleno={diaLleno}
                             />
                             
                             {/* Información de horarios */}
@@ -787,6 +910,8 @@
                                 horaSeleccionada={hora}
                                 onChange={setHora}
                                 error={errores.hora}
+                                horariosOcupados={horariosOcupados}
+                                cargando={cargandoHorarios}
                             />
                             
                             {/* Datos de contacto */}
